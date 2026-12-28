@@ -5,14 +5,15 @@ Handoff for implementing the new menu screens in the game repo. The visual refer
 ## 1. Flow
 
 ```
-Main ─┬─ Training ── tier list (linear path) ── lesson
+Main ─┬─ Play ── fly (Rescue run) ── results
+      ├─ Training ── tier list (linear path) ── lesson
       ├─ Free flight ── setup ── fly
       ├─ How to fly (overlay, not designed yet)
       ├─ Sound key (top right, toggles mute)
       └─ Settings key (top right, opens popover: Sound, Coaching hints)
 ```
 
-- Main menu has exactly two primary actions (Training, Free flight) plus "How to fly".
+- Main menu has exactly three primary actions (Play, Training, Free flight) plus "How to fly".
 - Free flight is **fly-around only**: no engine failure, no scenario choice.
 - Emergency practice lives in the Training "Emergency" tier.
 - Every sub-screen has a back key (top left of its panel) that returns to Main.
@@ -87,11 +88,12 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 
 ### 4.1 Main menu
 - Left-aligned panel, 520px wide, vertically centered, 72px from the left edge. Scene with the helicopter is visible on the right.
-- Contents, top to bottom: title, hazard stripe, tagline ("Your engine is about to quit. Get it down in one piece."), **Training** key, **Free flight** key, **How to fly** key (small, no lamp), disclaimer line ("An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.").
+- Contents, top to bottom: title, hazard stripe, tagline ("Grab the stick. People need you."), **Play** key, **Training** key, **Free flight** key, **How to fly** key (small, no lamp), disclaimer line ("An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.").
 - Main keys are 104px high. Legend plus one-line description:
+  - Play: "Rescue as many people as you can."
   - Training: "Guided lessons in four tiers, from first hover to checkride."
   - Free flight: "Choose altitude, speed and wind. Land it your way."
-- **Hero rule** (my proposal, confirm): the hero key gets the green border and lit green lamp. New player (no lesson passed yet) makes Training the hero; returning player makes Free flight the hero. The other key stays plain with an unlit lamp.
+- **Hero rule**: Play is always the hero key, with the green border and lit green lamp. The other keys stay plain with an unlit lamp.
 - Top right: two 48px keys, **Sound** (lamp green when sound is on, speaker icon with a cross when muted) and **Settings** (lamp cyan while the popover is open).
 - Removed on purpose: the "Best score / attempts" line. Do not show it on this screen.
 
@@ -103,9 +105,10 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 
 ### 4.3 Free flight
 - Centered panel, 800px wide. Title "Free flight", back key to Main.
-- Fields, in order: **Start altitude** (three tall keys: 700 ft "Low and close to the ground", 1000 ft "Balanced", 1500 ft "Room to explore"); **Airspeed** (60 / 75 / 90 kt); **Wind** (Calm / 10 kt / 15 kt, plus a small compass showing the direction, arrow dimmed when Calm); **Difficulty** (Arcade / Realistic).
-- Footer: a one-line summary (e.g. "1500 ft · 90 kt · 15 kt from NNW · Arcade") and the **Start flight** key (green border, lit green lamp, play icon).
-- Defaults: 1500 ft, 90 kt, 15 kt from NNW, Arcade (matches the current game). Remember the last-used values between sessions.
+- Fields, in order: **Helicopter**; **Start altitude** (three tall keys: 700 ft "Low and close to the ground", 1000 ft "Balanced", 1500 ft "Room to explore"); **Difficulty** (Arcade / Realistic); **Time of day** (Day / Night); **Airspeed** (60 / 75 / 90 kt); **Wind** (Calm / 10 kt / 15 kt, plus a small compass showing the direction, arrow dimmed when Calm).
+- Airspeed and Wind show only while Realistic is chosen. Arcade starts in a still hover; the chosen speed and wind are kept for the next Realistic flight.
+- Footer: a one-line summary (e.g. "Trainer · 700 ft · Arcade" or "Trainer · 1500 ft · 90 kt · 15 kt from NNW · Realistic") and the **Start flight** key (green border, lit green lamp, play icon).
+- Defaults: Trainer, 700 ft, Arcade, day; 90 kt and 15 kt from NNW once Realistic is chosen. Remember the last-used values between sessions.
 - Altitude here is the **start height only**. There is no engine failure in this mode.
 - Coaching hints are not shown here; they come from the global setting.
 

@@ -1,6 +1,15 @@
 import { InputManager } from './input';
 
-/** Key bindings, also used to render the help overlay. */
+/** The keys for Play and Arcade, as the help screen lists them. */
+export const ARCADE_KEYS: { keys: string; action: string }[] = [
+  { keys: '↑ / ↓', action: 'Fly forward / backward' },
+  { keys: '← / →', action: 'Turn left / right' },
+  { keys: 'W / S', action: 'Go up / down' },
+  { keys: 'A / D', action: 'Turn on the spot, optional' },
+  { keys: 'Space', action: 'Drop water (heavy helicopter, hold)' },
+];
+
+/** The keys for Realistic and Training, and the ones that always work, as the help screen lists them. */
 export const KEY_BINDINGS: { keys: string; action: string }[] = [
   { keys: 'W / S', action: 'Collective up / down' },
   { keys: '↑ / ↓', action: 'Cyclic forward (nose down) / aft (nose up)' },

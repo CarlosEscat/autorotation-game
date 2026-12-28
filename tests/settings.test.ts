@@ -16,3 +16,27 @@ describe('time of day setting', () => {
     expect(flightSummary(DEFAULT_SETTINGS)).not.toMatch(/Night|Day/);
   });
 });
+
+describe('Arcade and Realistic in Free flight', () => {
+  const chosen = { ...DEFAULT_SETTINGS, airspeedKt: 75, wind: 'strong' as const };
+
+  it('Arcade flies the simple controls from a still hover', () => {
+    expect(configFromSettings({ ...chosen, difficulty: 'easy' })).toMatchObject({ controls: 'arcade', airspeedKt: 0, windKt: 0 });
+    expect(configFromSettings({ ...chosen, difficulty: 'easy', aircraft: 'heavy' })).toMatchObject({ controls: 'arcade', airspeedKt: 0, windKt: 0 });
+  });
+  it('Realistic keeps the real controls, speed and wind', () => {
+    expect(configFromSettings({ ...chosen, difficulty: 'normal' })).toMatchObject({ controls: 'direct', airspeedKt: 75, windKt: 15 });
+  });
+  it('starts at 700 ft unless another height was saved', () => {
+    expect(normalizeSettings({}).altitudeFt).toBe(700);
+    expect(normalizeSettings({ altitudeFt: 1500 }).altitudeFt).toBe(1500);
+  });
+  it('keeps the chosen speed and wind through a switch to Arcade and back', () => {
+    const arcade = normalizeSettings({ ...chosen, difficulty: 'easy' });
+    expect(configFromSettings(normalizeSettings({ ...arcade, difficulty: 'normal' }))).toMatchObject({ airspeedKt: 75, windKt: 15 });
+  });
+  it('sums up only what applies', () => {
+    expect(flightSummary(DEFAULT_SETTINGS)).toBe('Trainer · 700 ft · Arcade');
+    expect(flightSummary({ ...chosen, difficulty: 'normal' })).toBe('Trainer · 700 ft · 75 kt · 15 kt from NNW · Realistic');
+  });
+});

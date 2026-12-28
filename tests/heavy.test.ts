@@ -81,11 +81,11 @@ describe('heavy helicopter: free flight', () => {
     expect(normalizeSettings({}).aircraft).toBe('light');
     expect(normalizeSettings({ aircraft: 'heavy' }).aircraft).toBe('heavy');
     expect(normalizeSettings({ aircraft: 'jet' as never }).aircraft).toBe('light');
-    const light = configFromSettings({ ...DEFAULT_SETTINGS, airspeedKt: 75 });
-    const heavy = configFromSettings({ ...DEFAULT_SETTINGS, airspeedKt: 75, aircraft: 'heavy' });
+    const light = configFromSettings({ ...DEFAULT_SETTINGS, difficulty: 'normal', altitudeFt: 1500, airspeedKt: 75 });
+    const heavy = configFromSettings({ ...DEFAULT_SETTINGS, difficulty: 'normal', altitudeFt: 1500, airspeedKt: 75, aircraft: 'heavy' });
     expect(light).toMatchObject({ aircraft: 'light', airspeedKt: 75 });
     expect(heavy).toMatchObject({ aircraft: 'heavy', airspeedKt: 120 });
-    expect(flightSummary({ ...DEFAULT_SETTINGS, aircraft: 'heavy' })).toMatch(/^Heavy · 1500 ft · 150 kt/);
+    expect(flightSummary({ ...DEFAULT_SETTINGS, difficulty: 'normal', altitudeFt: 1500, aircraft: 'heavy' })).toMatch(/^Heavy · 1500 ft · 150 kt/);
   });
 
   it('cruises in free flight, then rests on its wheels after a gentle touchdown and lifts off again', () => {

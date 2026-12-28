@@ -279,6 +279,7 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 .seg-key.tall .desc { font-size: 13px; text-align: center; }
 .ff-panel { width: min(800px, 100%); }
 .field { margin-bottom: 18px; }
+.field[hidden] { display: none; }
 .field-row { display: flex; align-items: center; gap: 14px; }
 .ff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
 .compass { width: 56px; height: 56px; flex: none; }
@@ -331,6 +332,8 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 .steps { margin: 0 0 12px; padding-left: 20px; line-height: 1.45; }
 .steps li { margin-bottom: 6px; }
 .steps .g { color: var(--lit-green); font-weight: 700; }
+.help-title { margin: 18px 0 8px; font: 700 17px/1.2 var(--menu-font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--lit-green); }
+.help-lead { margin: 0 0 12px; line-height: 1.45; }
 .cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; }
 .keys { border-collapse: collapse; font-size: 13px; }
 .keys caption, .touch-help b { text-align: left; font-weight: 700; padding-bottom: 4px; display: block; }

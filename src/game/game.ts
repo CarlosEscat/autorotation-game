@@ -13,6 +13,7 @@ import { computeGuidance, nextTargetAhead } from './guidance';
 import { ALL_LEVELS, LevelDef, Objective, ObjectiveStatus, TRAINING_LAYOUT, nextLevelIndex, unlocksFromOldLayouts } from './levels';
 import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
+import { Mode } from './hints';
 import { RescueRun, normalizeRescue, rescueConfig } from './rescue';
 import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
@@ -109,6 +110,15 @@ function save(s: Saved) {
 }
 
 /** Top-level glue: state machine, main loop, and wiring between modules. */
+/** What a Free flight opens with: how to fly, and what the helicopter can do. */
+function flyAroundCue(arcade: boolean, water: boolean, mode: Mode): string {
+  const touch = mode === 'touch';
+  const drop = `Hold ${touch ? 'H₂O' : 'Space'} to drop water; hover low over the lake to refill the tank.`;
+  if (!arcade) return water ? `The engines will not fail. ${drop}` : 'The engine will not fail. Explore, land anywhere and take off again.';
+  const fly = touch ? 'Right stick flies, left lever goes up and down.' : 'Fly with ↑ ↓ ← →, go up and down with W and S.';
+  return `${fly} Let go to hover. ${water ? drop : 'Land anywhere.'}`;
+}
+
 export class Game {
   private world: World = createWorld();
   private input = new InputManager();
@@ -245,14 +255,12 @@ export class Game {
     this.recorder = null;
     this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts() };
     this.rescueHud.setVisible(true);
-    document.body.classList.add('rescue');
   }
 
   private endRescue() {
     this.rescue = null;
     this.renderer.setRescue(null, false, null);
     this.rescueHud.setVisible(false);
-    document.body.classList.remove('rescue');
   }
 
   private startFreeFlight(settings: Settings) {
@@ -435,14 +443,7 @@ export class Game {
         l && this.state === 'flying'
           ? { title: `${l.def.label} · ${l.def.title}${countdown(l.status.timeLeft)}`, text: l.status.text, progress: l.status.progress }
           : this.free && this.saved.settings.hints && this.state === 'flying' && s.time < 8
-            ? {
-                title: 'Fly around',
-                text:
-                  session.waterLevel === null
-                    ? 'The engine will not fail. Explore, land anywhere and take off again.'
-                    : `The engines will not fail. Hold ${this.input.mode === 'touch' ? 'H₂O' : 'Space'} to drop water; hover low over the lake to refill the tank.`,
-                progress: null,
-              }
+            ? { title: 'Fly around', text: flyAroundCue(session.arcade, session.waterLevel !== null, this.input.mode), progress: null }
             : null;
       this.hud.setLesson(lesson);
       this.hud.update(

@@ -1,4 +1,4 @@
-import { KEY_BINDINGS } from '../input/keyboard';
+import { ARCADE_KEYS, KEY_BINDINGS } from '../input/keyboard';
 import { Difficulty, FlightConfig } from '../game/session';
 import { AIRCRAFT_TYPES, AircraftId } from '../sim/aircraft';
 import { ALL_LEVELS, HEAVY_LEVELS, HEAVY_TIER, LEVELS, LessonState, LevelDef, ObjectiveStatus, TIERS, TierDef, heavyStates, lessonStates, tierOf } from '../game/levels';
@@ -36,7 +36,7 @@ export const WIND_PRESETS: Record<Settings['wind'], { kt: number; from: number; 
 const DIFFICULTIES: Record<Difficulty, string> = { easy: 'Arcade', normal: 'Realistic' };
 export const TIMES: Record<Settings['time'], string> = { day: 'Day', night: 'Night' };
 
-export const DEFAULT_SETTINGS: Settings = { aircraft: 'light', difficulty: 'easy', altitudeFt: 1500, airspeedKt: 90, wind: 'strong', hints: true, time: 'day' };
+export const DEFAULT_SETTINGS: Settings = { aircraft: 'light', difficulty: 'easy', altitudeFt: 700, airspeedKt: 90, wind: 'strong', hints: true, time: 'day' };
 
 const nearest = (opts: number[], v: number) => opts.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 
@@ -57,14 +57,33 @@ export function normalizeSettings(s: Partial<Settings> = {}): Settings {
 /** Free flight: the engine never fails. */
 export function configFromSettings(s: Settings): FlightConfig {
   const w = WIND_PRESETS[s.wind];
-  return { aircraft: s.aircraft, altitudeFt: s.altitudeFt, airspeedKt: startAirspeed(s), windKt: w.kt, windFromDeg: w.from, failureDelay: 1e9, difficulty: s.difficulty, night: s.time === 'night' };
+  const arcade = s.difficulty === 'easy';
+  return {
+    aircraft: s.aircraft,
+    altitudeFt: s.altitudeFt,
+    // Arcade starts in a still hover: nothing moves until the player does.
+    airspeedKt: arcade ? 0 : startAirspeed(s),
+    windKt: arcade ? 0 : w.kt,
+    windFromDeg: w.from,
+    failureDelay: 1e9,
+    difficulty: s.difficulty,
+    controls: arcade ? 'arcade' : 'direct',
+    night: s.time === 'night',
+  };
 }
 
 const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const windText = (w: { kt: number; from: number }) => (w.kt === 0 ? 'Calm' : `${w.kt} kt from ${POINTS[Math.round(w.from / 22.5) % 16]}`);
 
-/** "Trainer · 1500 ft · 90 kt · 15 kt from NNW · Arcade" */
-export const flightSummary = (s: Settings) => `${AIRCRAFT_TYPES[s.aircraft].name} · ${s.altitudeFt} ft · ${startAirspeed(s)} kt · ${windText(WIND_PRESETS[s.wind])} · ${DIFFICULTIES[s.difficulty]}${s.time === 'night' ? ' · Night' : ''}`;
+/** "Trainer · 700 ft · Arcade", or "Trainer · 700 ft · 90 kt · 15 kt from NNW · Realistic" */
+export const flightSummary = (s: Settings) =>
+  [
+    AIRCRAFT_TYPES[s.aircraft].name,
+    `${s.altitudeFt} ft`,
+    ...(s.difficulty === 'easy' ? [] : [`${startAirspeed(s)} kt`, windText(WIND_PRESETS[s.wind])]),
+    DIFFICULTIES[s.difficulty],
+    ...(s.time === 'night' ? ['Night'] : []),
+  ].join(' · ');
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -257,10 +276,10 @@ export class Screens {
       ${field('heli', 'Helicopter', Object.values(AIRCRAFT_TYPES).map((a) => seg('heli', a.id, `<span class="alt-val">${esc(a.name)}</span><span class="desc">${esc(a.blurb)}</span>`, 'tall')).join(''))}
       ${field('alt', 'Start altitude', ALTITUDES.map((a) => seg('alt', a.ft, `<span class="alt-val">${a.ft}<small> ft</small></span><span class="desc">${esc(a.caption)}</span>`, 'tall')).join(''))}
       <div class="ff-grid">
-        ${field('ias', 'Airspeed', AIRSPEEDS.map((v) => seg('ias', v, `<span class="legend ias-label">${v} kt</span>`)).join(''))}
-        ${field('wind', 'Wind', Object.entries(WIND_PRESETS).map(([k, w]) => seg('wind', k, `<span class="legend">${w.label}</span>`)).join(''), compass)}
         ${field('diff', 'Difficulty', Object.entries(DIFFICULTIES).map(([k, l]) => seg('diff', k, `<span class="legend">${l}</span>`)).join(''))}
         ${field('time', 'Time of day', Object.entries(TIMES).map(([k, l]) => seg('time', k, `<span class="legend">${l}</span>`)).join(''))}
+        ${field('ias', 'Airspeed', AIRSPEEDS.map((v) => seg('ias', v, `<span class="legend ias-label">${v} kt</span>`)).join(''))}
+        ${field('wind', 'Wind', Object.entries(WIND_PRESETS).map(([k, w]) => seg('wind', k, `<span class="legend">${w.label}</span>`)).join(''), compass)}
       </div>
       <footer class="ff-foot"><div class="ff-summary" aria-live="polite"></div>
         <button class="key go" data-a="go"><span class="lamp"></span>${ICON.play}<span class="legend">Start flight</span></button></footer>
@@ -286,6 +305,8 @@ export class Screens {
     for (const k of this.free.querySelectorAll<HTMLElement>('[data-a="pick"]')) k.setAttribute('aria-pressed', String(cur[k.dataset.f!] === k.dataset.v));
     // The airspeed keys keep their place but show the speeds of the chosen helicopter.
     this.free.querySelectorAll<HTMLElement>('.ias-label').forEach((el, i) => (el.textContent = `${startAirspeed({ ...s, airspeedKt: AIRSPEEDS[i] })} kt`));
+    // Arcade has no wind and starts in a hover.
+    for (const f of ['ias', 'wind']) this.free.querySelector<HTMLElement>(`.field-${f}`)!.hidden = s.difficulty === 'easy';
     const w = WIND_PRESETS[s.wind];
     const compass = this.free.querySelector<SVGElement>('.compass')!;
     compass.classList.toggle('calm', w.kt === 0);
@@ -296,9 +317,16 @@ export class Screens {
   }
 
   private buildTutorial() {
-    const keys = KEY_BINDINGS.map((k) => `<tr><td class="key-name">${esc(k.keys)}</td><td>${esc(k.action)}</td></tr>`).join('');
+    const rows = (list: typeof KEY_BINDINGS) => list.map((k) => `<tr><td class="key-name">${esc(k.keys)}</td><td>${esc(k.action)}</td></tr>`).join('');
     this.tutorial.innerHTML = `<div class="panel wide">${SCREWS}
       <header class="sub-head">${backKey()}<h2 class="screen-title">How to fly</h2></header>
+      <h3 class="help-title">Play and Arcade</h3>
+      <p class="help-lead">Let go of everything and the helicopter stops and hovers. You cannot crash: hitting something only bumps you away. In <b>Play</b>, hover low inside a ring to pick someone up, carry up to three, and drop them at the helipad for points and more time.</p>
+      <div class="cols">
+        <table class="keys"><caption>Keyboard</caption>${rows(ARCADE_KEYS)}</table>
+        <div class="touch-help"><b>Touch</b><p>Right thumb: stick to fly and turn.<br/>Left thumb: lever to go up or down.<br/>H₂O drops water (heavy helicopter).</p></div>
+      </div>
+      <h3 class="help-title">Realistic and Training</h3>
       <ol class="steps">
         <li><b>Engine fails:</b> lower the collective <em>immediately</em>. Rotor RPM (NR) decays within seconds.</li>
         <li><b>Glide:</b> hold about <b>55–70 kt</b> with the cyclic. Keep NR in the <span class="g">green</span>: collective down raises NR, up lowers it.</li>
@@ -307,7 +335,7 @@ export class Screens {
         <li><b>Level and cushion:</b> level the skids just above the ground, then raise the collective to cushion the touchdown. Land into the wind.</li>
       </ol>
       <div class="cols">
-        <table class="keys"><caption>Keyboard</caption>${keys}</table>
+        <table class="keys"><caption>Keyboard</caption>${rows(KEY_BINDINGS)}</table>
         <div class="touch-help"><b>Touch</b><p>Left thumb: COLL lever (slide up/down).<br/>Right thumb: CYCLIC stick.<br/>◀ ▶ pedals, TGT target, CAM camera, II pause.<br/>Drag the view to look around.</p></div>
       </div>
     </div>`;

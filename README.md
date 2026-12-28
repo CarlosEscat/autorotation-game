@@ -1,6 +1,6 @@
 # Autorotation
 
-A browser-based, low-poly 3D helicopter arcade game in the style of N64-era graphics. You are cruising along when the engine quits. Lower the collective, manage rotor RPM and airspeed, pick a field, flare, and cushion the touchdown. Every attempt is scored out of 100, with a debrief.
+A browser-based, low-poly 3D helicopter arcade game in the style of N64-era graphics. Press **Play** and rescue as many people as you can with controls anyone can pick up, or learn to fly a real helicopter in **Training**, up to landing one after the engine quits.
 
 > **Disclaimer:** this is an educational arcade prototype. It is **not** a flight-training device. It does not teach operationally validated emergency procedures and is not based on data for any real helicopter type.
 
@@ -27,7 +27,29 @@ Other scripts:
 
 Build and serve the app over HTTPS (or `localhost`). Supported browsers then offer "Install". The service worker precaches the app shell and bundles, so the game works offline after the first visit. Static hosting works anywhere because asset paths are relative (`base: './'`).
 
+## Play: the Rescue run
+
+One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s). Carry up to three and drop them at the Lake Helipad. A full load is worth far more than three single trips, and every person delivered adds time. You cannot crash: hitting something costs a few seconds. The best score is kept in the browser. The rules and all their numbers are in `src/game/rescue.ts` (`RESCUE`).
+
 ## Controls
+
+### Play and Arcade
+
+Let go of everything and the helicopter stops and hovers.
+
+| Keyboard | Action |
+| --- | --- |
+| **↑ / ↓** | Fly forward / backward |
+| **← / →** | Turn left / right |
+| **W / S** | Go up / down |
+| **A / D** | Turn on the spot (optional) |
+| **Space** | Drop water (heavy helicopter) |
+
+**Touch:** the right stick flies and turns, the left lever goes up and down and springs back to the middle.
+
+The model is `src/sim/arcadeModel.ts` and its feel is tuned in `ARCADE_TUNING`.
+
+### Realistic and Training
 
 | Keyboard | Action |
 | --- | --- |
@@ -57,7 +79,7 @@ Cyclic pitch is an *attitude command*: holding a key changes the pitch attitude,
 
 Coaching hints (on by default, toggle in the menu) suggest the next action in context. They never move the controls.
 
-**Difficulty:** *Easy (arcade)*, the default, slows the rotor RPM decay, adds a landing assist below about 65 ft (limits the sink rate, bleeds off ground speed, levels the skids) and widens the touchdown limits 2.5×. *Realistic* has none of that.
+**Difficulty:** in Free flight, *Arcade* (the default) flies the simple controls above, from a still hover with no wind, and cannot crash. *Realistic* flies the full model with the chosen speed and wind. Training always uses the full model; all its lessons except the checkride add assists: slower rotor RPM decay, a landing assist below about 65 ft (limits the sink rate, bleeds off ground speed, levels the skids) and touchdown limits 2.5× wider.
 
 **Night:** Free flight can be flown by day or on a moonlit night (*Time of day*). At night the runway, the Lake Helipad and the houses are lit, both helicopters carry position lights, a flashing beacon and a landing light that lights the ground ahead, and the time counts as night hours in the logbook. Night changes only what you see; lessons are always flown by day.
 
