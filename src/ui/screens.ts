@@ -103,6 +103,7 @@ function screen(parent: HTMLElement, cls: string): HTMLElement {
 }
 
 export interface MenuHandlers {
+  onPlay(): void;
   onFreeFlight(settings: Settings): void;
   onTraining(): void;
   onMute(): void;
@@ -190,7 +191,8 @@ export class Screens {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
       const a = el?.dataset.a;
       if (!a || (el as HTMLButtonElement).disabled) return;
-      if (a === 'free') this.show('free');
+      if (a === 'play') this.handlers.onPlay();
+      else if (a === 'free') this.show('free');
       else if (a === 'go') this.handlers.onFreeFlight({ ...this.settings });
       else if (a === 'pick') this.pick(el!.dataset.f!, el!.dataset.v!);
       else if (a === 'howto') this.show('tutorial');
@@ -228,7 +230,8 @@ export class Screens {
       <div class="panel main-panel">${SCREWS}
         <h1 class="title">Auto<br/>rotation</h1>
         <div class="hazard" aria-hidden="true"></div>
-        <p class="tagline">Your engine is about to quit. Get it down in one piece.</p>
+        <p class="tagline">Grab the stick. People need you.</p>
+        <button class="key main hero" data-a="play"><span class="lamp"></span><span class="legend">Play</span><span class="desc">Rescue as many people as you can.</span></button>
         <button class="key main" data-a="training"><span class="lamp"></span><span class="legend">Training</span><span class="desc">Guided lessons in four tiers, from first hover to checkride.</span></button>
         <button class="key main" data-a="free"><span class="lamp"></span><span class="legend">Free flight</span><span class="desc">Choose your helicopter, altitude, speed and wind. Land it your way.</span></button>
         <button class="key licence-strip" data-a="licence"></button>
@@ -340,11 +343,6 @@ export class Screens {
     const sw = this.menu.querySelector<HTMLElement>(`[data-sw="${name}"]`)!;
     sw.setAttribute('aria-checked', String(on));
     sw.querySelector('.sw-legend')!.textContent = on ? 'ON' : 'OFF';
-  }
-
-  /** Green border and lit lamp on the key a player most likely wants. */
-  setHero(which: 'training' | 'free') {
-    for (const k of this.menu.querySelectorAll<HTMLElement>('.key.main')) k.classList.toggle('hero', k.dataset.a === which);
   }
 
   /** The licence card on the main menu: who you are, your rank, and how far the next one is. */
@@ -523,6 +521,20 @@ export class Screens {
     this.setPopover(false);
     for (const el of this.all) el.classList.remove('visible');
     if (which) this[which].classList.add('visible');
+  }
+
+  /** The end of a Rescue run: one press away from the next. */
+  showRescueResult(r: { score: number; rescued: number; bestLoad: number; best: number; isBest: boolean }) {
+    const fact = (label: string, value: number) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+    this.results.innerHTML = `<div class="panel small results-panel rescue-result">${SCREWS}
+      <div class="lvl-num">Time's up</div>
+      <div class="rr-score">${r.score}</div>
+      <div class="rr-best${r.isBest ? ' new' : ''}">${r.isBest ? 'New best' : `Best ${r.best}`}</div>
+      <dl class="logbook">${fact('Rescued', r.rescued)}${fact('Best load', r.bestLoad)}</dl>
+      <button class="key main hero" data-a="restart"><span class="lamp"></span><span class="legend">Play again</span><span class="desc">Enter</span></button>
+      <div class="buttons"><button class="btn" data-a="menu">Menu</button></div>
+    </div>`;
+    this.show('results');
   }
 
   /** Fly around ended in a crash: no score, just try again or leave. */

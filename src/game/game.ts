@@ -1,5 +1,6 @@
 import { AudioEngine } from '../audio/audio';
 import { Hud } from '../hud/hud';
+import { RescueHud } from '../hud/rescueHud';
 import { InputManager } from '../input/input';
 import { attachKeyboard } from '../input/keyboard';
 import { TouchControls, attachLook } from '../input/touch';
@@ -12,6 +13,8 @@ import { computeGuidance, nextTargetAhead } from './guidance';
 import { ALL_LEVELS, LevelDef, Objective, ObjectiveStatus, TRAINING_LAYOUT, nextLevelIndex, unlocksFromOldLayouts } from './levels';
 import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
+import { RescueRun, normalizeRescue, rescueConfig } from './rescue';
+import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
 
 /** Behind the menus and while paused the scene barely moves: draw it at 20 fps to spare the battery. */
@@ -38,6 +41,14 @@ interface Saved {
   muted: boolean;
   /** The player's licence: name, callsign, logbook and rank. */
   pilot: Pilot;
+  /** Best Rescue run score, and whether the first-run prompts have done their job. */
+  rescueBest: number;
+  rescuePromptsSeen: boolean;
+}
+
+interface ActiveRescue {
+  run: RescueRun;
+  prompts: RescuePrompts | null;
 }
 
 interface ActiveLevel {
@@ -64,6 +75,7 @@ function load(): Saved {
     trainingLayout: TRAINING_LAYOUT,
     muted: false,
     pilot: newPilot(),
+    ...normalizeRescue({}),
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -71,7 +83,7 @@ function load(): Saved {
     const parsed = JSON.parse(raw) as Partial<Saved>;
     // Older saves predate newer settings or offered other choices (70 kt, 8 kt wind): snap them onto today's.
     // The layout comes from the save alone: one without it predates the migration.
-    const saved = { ...fallback, ...parsed, settings: normalizeSettings(parsed.settings), trainingLayout: parsed.trainingLayout, pilot: normalizePilot(parsed.pilot) };
+    const saved = { ...fallback, ...parsed, settings: normalizeSettings(parsed.settings), trainingLayout: parsed.trainingLayout, pilot: normalizePilot(parsed.pilot), ...normalizeRescue(parsed) };
     updateRank(saved.pilot, saved.training);
     return migrateTraining(saved);
   } catch {
@@ -102,6 +114,7 @@ export class Game {
   private input = new InputManager();
   private renderer: GameRenderer;
   private hud: Hud;
+  private rescueHud: RescueHud;
   private touch: TouchControls;
   private screens: Screens;
   private audio = new AudioEngine();
@@ -111,6 +124,7 @@ export class Game {
   private state: GameState = 'menu';
   private targetIndex: number | null = 0;
   private level: ActiveLevel | null = null;
+  private rescue: ActiveRescue | null = null;
   /** Flying around: no engine failure, no score. */
   private free = false;
   /** Level whose briefing is on screen, so Enter can start it. */
@@ -131,8 +145,10 @@ export class Game {
     this.renderer = new GameRenderer(root, this.world);
     attachLook(this.renderer.renderer.domElement, this.input);
     this.hud = new Hud(root);
+    this.rescueHud = new RescueHud(root);
     this.touch = new TouchControls(root, this.input);
     this.screens = new Screens(root, this.saved.settings, {
+      onPlay: () => this.startRescue(),
       onFreeFlight: (s) => this.startFreeFlight(s),
       onHints: (on) => {
         this.saved.settings.hints = on;
@@ -181,7 +197,7 @@ export class Game {
   private bindActions() {
     const i = this.input;
     i.on('cycleTarget', () => {
-      if (this.state !== 'flying') return;
+      if (this.state !== 'flying' || this.rescue) return;
       const next = nextTargetAhead(this.session!.state, this.world.areas, this.targetIndex);
       if (next === null) return this.hud.flash('NO OTHER FIELD AHEAD', 'info', 1.2);
       this.targetIndex = next;
@@ -220,6 +236,25 @@ export class Game {
     this.touch.setMuted(this.saved.muted);
   }
 
+  private startRescue() {
+    this.level = null;
+    this.free = false;
+    const run = new RescueRun(Date.now() >>> 0);
+    this.launch(rescueConfig(run), null);
+    // The licence counts real flying only.
+    this.recorder = null;
+    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts() };
+    this.rescueHud.setVisible(true);
+    document.body.classList.add('rescue');
+  }
+
+  private endRescue() {
+    this.rescue = null;
+    this.renderer.setRescue(null, false, null);
+    this.rescueHud.setVisible(false);
+    document.body.classList.remove('rescue');
+  }
+
   private startFreeFlight(settings: Settings) {
     this.saved.settings = settings;
     save(this.saved);
@@ -242,7 +277,8 @@ export class Game {
   }
 
   private restart() {
-    if (this.level) this.startLevel(this.level.index);
+    if (this.rescue) this.startRescue();
+    else if (this.level) this.startLevel(this.level.index);
     else this.startFreeFlight(this.saved.settings);
   }
 
@@ -254,6 +290,7 @@ export class Game {
   private launch(cfg: FlightConfig, targetIndex: number | null) {
     this.audio.start();
     this.commitLog();
+    this.endRescue();
     this.session = new FlightSession(this.world, cfg);
     this.recorder = new LogRecorder(this.saved.pilot.logbook);
     this.input.reset(this.session.state.collective);
@@ -268,6 +305,10 @@ export class Game {
     this.renderer.setMode('chase');
     this.screens.show(null);
     this.hud.setVisible(true);
+    const arcade = this.session.arcade;
+    this.touch.setArcade(arcade);
+    this.hud.setArcade(arcade);
+    document.body.classList.toggle('arcade', arcade);
     this.touch.setVisible(this.input.mode === 'touch');
     document.body.classList.toggle('touch', this.input.mode === 'touch');
     document.body.classList.add('flying');
@@ -329,6 +370,7 @@ export class Game {
 
   private toMenu() {
     this.commitLog();
+    this.endRescue();
     this.recorder = null;
     this.state = 'menu';
     this.level = null;
@@ -336,9 +378,7 @@ export class Game {
     this.hud.setVisible(false);
     this.touch.setVisible(false);
     document.body.classList.remove('flying');
-    // New players are steered to Training; once a lesson is passed, Free flight takes the lead.
     this.screens.setPilot(this.saved.pilot, this.saved.training);
-    this.screens.setHero(Object.values(this.saved.training).some((n) => n > 0) ? 'free' : 'training');
     this.screens.show('menu');
     this.renderer.setNight(false);
     this.audio.suspend();
@@ -356,7 +396,8 @@ export class Game {
         session.step(this.input.controls, this.stepper.dt);
         this.recorder?.step(sampleOf(session), this.stepper.dt);
         // The lever stops where the engine runs out of power, so lowering it answers at once.
-        if (session.state.engineRunning) this.input.controls.collective = Math.min(this.input.controls.collective, session.state.collective);
+        if (session.state.engineRunning && !session.arcade) this.input.controls.collective = Math.min(this.input.controls.collective, session.state.collective);
+        if (this.rescue) this.stepRescue(this.rescue.run, session, this.stepper.dt);
         const l = this.level;
         if (l && l.endIn === null) {
           l.status = l.objective.update(this.levelContext(), this.stepper.dt);
@@ -365,6 +406,7 @@ export class Game {
         }
       }
       this.handleEvents(session);
+      if (this.rescue) this.updateRescue(this.rescue, session);
       if (this.level) this.updateLevel(this.level, dt);
       this.touch.sync(this.input.controls.collective);
     } else if (this.state === 'menu') {
@@ -422,6 +464,51 @@ export class Game {
     this.renderer.lowerQuality();
   }
 
+  private stepRescue(run: RescueRun, session: FlightSession, dt: number) {
+    const c = this.input.controls;
+    if (session.events.some((e) => e.type === 'bump')) {
+      run.bump();
+      this.bumped(session);
+    }
+    run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb), dt);
+  }
+
+  /** Takes the bumps out of the event queue, so each is felt and counted once. */
+  private bumped(session: FlightSession) {
+    session.events = session.events.filter((e) => e.type !== 'bump');
+    this.renderer.shake();
+    this.audio.impact(0.25);
+  }
+
+  private updateRescue(r: ActiveRescue, session: FlightSession) {
+    const { run } = r;
+    let over = false;
+    for (const e of run.events.splice(0)) {
+      this.rescueHud.pop(e);
+      if (e.type === 'pickup') this.audio.pickup();
+      else if (e.type === 'dropoff') this.audio.dropoff(e.people);
+      else if (e.type === 'tick') this.audio.tick();
+      else if (e.type === 'over') over = true;
+    }
+    const prompt = r.prompts && this.saved.settings.hints ? r.prompts.update(session.state, run, this.input.mode) : null;
+    this.rescueHud.update(run, session.state, prompt);
+    this.renderer.setRescue(run.waiting, run.aboard > 0, run.hold);
+    if (over) this.finishRescue(run);
+  }
+
+  private finishRescue(run: RescueRun) {
+    const isBest = run.score > this.saved.rescueBest;
+    if (isBest) this.saved.rescueBest = run.score;
+    if (run.rescued > 0) this.saved.rescuePromptsSeen = true;
+    save(this.saved);
+    this.state = 'results';
+    this.touch.setVisible(false);
+    this.rescueHud.setVisible(false);
+    if (isBest) this.audio.fanfare();
+    else this.audio.timeUp();
+    this.screens.showRescueResult({ score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, best: this.saved.rescueBest, isBest });
+  }
+
   private handleEvents(session: FlightSession) {
     for (const ev of session.events.splice(0)) {
       switch (ev.type) {
@@ -435,7 +522,12 @@ export class Game {
         case 'lowG':
           this.lowGTimer = 1.5;
           break;
+        case 'bump':
+          this.bumped(session);
+          break;
         case 'touchdown':
+          // Setting down is nothing special in a Rescue run.
+          if (this.rescue) break;
           this.hud.flash('TOUCHDOWN', 'info', 1.6);
           this.audio.impact(Math.min(1, (session.touchdown?.verticalSpeed ?? 0) / 6));
           break;

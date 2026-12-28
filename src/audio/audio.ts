@@ -97,6 +97,46 @@ export class AudioEngine {
     }
   }
 
+  /** A run of soft notes (Hz), one every `gap` seconds. */
+  private notes(freqs: number[], gap: number, volume = 0.12, type: OscillatorType = 'triangle') {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    freqs.forEach((f, i) => {
+      const at = ctx.currentTime + i * gap;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(volume, at + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
+      o.connect(g).connect(this.master);
+      o.start(at);
+      o.stop(at + 0.3);
+    });
+  }
+
+  pickup() {
+    this.notes([660, 880], 0.09);
+  }
+
+  /** The more people delivered together, the longer the flourish. */
+  dropoff(people: number) {
+    this.notes([523, 659, 784, 1047, 1319].slice(0, people + 2), 0.09, 0.15);
+  }
+
+  tick() {
+    this.notes([1000], 0, 0.07, 'square');
+  }
+
+  timeUp() {
+    this.notes([523, 392, 330], 0.16, 0.14);
+  }
+
+  fanfare() {
+    this.notes([523, 659, 784, 1047, 784, 1047, 1319], 0.12, 0.17);
+  }
+
   impact(severity: number) {
     if (!this.ctx) return;
     const ctx = this.ctx;

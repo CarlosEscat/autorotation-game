@@ -84,8 +84,8 @@ export class Hud {
         </div>
       </div>
       <div class="hud-right">
-        <div class="readout" data-box="ias"><div class="g-label">IAS</div><div class="g-value" data-k="ias">0</div><div class="g-unit">KT</div></div>
-        <div class="readout" data-box="alt"><div class="g-label">ALT AGL</div><div class="g-value" data-k="alt">0</div><div class="g-unit">FT</div></div>
+        <div class="readout" data-box="ias"><div class="g-label" data-k="iaslabel">IAS</div><div class="g-value" data-k="ias">0</div><div class="g-unit">KT</div></div>
+        <div class="readout" data-box="alt"><div class="g-label" data-k="altlabel">ALT AGL</div><div class="g-value" data-k="alt">0</div><div class="g-unit">FT</div></div>
         <div class="readout" data-box="vsi"><div class="g-label">VSI</div><div class="g-value" data-k="vsi">0</div><div class="g-unit">FPM</div></div>
       </div>
       <div class="hud-top">
@@ -127,6 +127,12 @@ export class Hud {
 
   setVisible(v: boolean) {
     this.root.classList.toggle('visible', v);
+  }
+
+  /** Arcade flight shows plain words, and only height and speed (the rest is hidden in CSS by `body.arcade`). */
+  setArcade(on: boolean) {
+    this.text('iaslabel', on ? 'SPEED' : 'IAS');
+    this.text('altlabel', on ? 'HEIGHT' : 'ALT AGL');
   }
 
   /** Training instructions, shown where the coaching hints normally go. */

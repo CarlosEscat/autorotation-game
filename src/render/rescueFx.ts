@@ -13,6 +13,8 @@ const SMOKE_LIFE = 5; // s
 const PERSON_SCALE = 1.7;
 
 const ORANGE = new THREE.Color(0xff8a1f);
+/** The columns glow (they add light), so theirs is deeper to still read as orange against the sky. */
+const COLUMN_ORANGE = new THREE.Color(0xff5a08);
 const GREEN = new THREE.Color(0x35e27a);
 const WHITE = new THREE.Color(0xffffff);
 
@@ -21,6 +23,20 @@ function coloured(geo: THREE.BufferGeometry, color: number): THREE.BufferGeometr
   for (let i = 0; i < n; i++) c.toArray(col, i * 3);
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
+}
+
+/** A soft round puff, so smoke seen from close up is not made of squares. */
+function puffTexture(): THREE.DataTexture {
+  const n = 32, data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const r = Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2) / (n / 2);
+      data.set([255, 255, 255, 255 * Math.max(0, 1 - r) ** 1.3], (y * n + x) * 4);
+    }
+  const t = new THREE.DataTexture(data, n, n);
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
 }
 
 /** A person in an orange vest, feet at the origin, without arms (they wave). */
@@ -65,13 +81,13 @@ export class RescueFx {
     this.arms = new THREE.InstancedMesh(coloured(new THREE.CapsuleGeometry(0.075, 0.5, 3, 8).translate(0, 0.3, 0), 0xff7a1a), vest, PEOPLE * 2);
     this.columns = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(2.5, 2.5, 150, 12, 1, true).translate(0, 75, 0),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
       PLACES,
     );
     this.dashes = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 0.35, 0.7), new THREE.MeshBasicMaterial(), PLACES * DASHES);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.smoke = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xff8a2a, size: 4, sizeAttenuation: true, transparent: true, opacity: 0.4, depthWrite: false }));
+    this.smoke = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xff8a2a, map: puffTexture(), size: 4.5, sizeAttenuation: true, transparent: true, opacity: 0.5, depthWrite: false }));
     for (const m of [this.bodies, this.arms, this.columns, this.dashes, this.smoke]) {
       m.frustumCulled = false;
       this.group.add(m);
@@ -130,7 +146,7 @@ export class RescueFx {
         o.updateMatrix();
       }
       this.columns.setMatrixAt(i, p ? o.matrix : this.hidden);
-      this.columns.setColorAt(i, this.colour.copy(base).multiplyScalar(THREE.MathUtils.smoothstep(away, 25, 140)));
+      this.columns.setColorAt(i, this.colour.copy(i < PEOPLE ? COLUMN_ORANGE : GREEN).multiplyScalar(THREE.MathUtils.smoothstep(away, 25, 140)));
 
       const holding = this.hold && away <= RESCUE.ringRadius && (this.hold.kind === 'pad') === (i === PEOPLE);
       const lit = holding ? this.hold!.progress * DASHES : 0;
