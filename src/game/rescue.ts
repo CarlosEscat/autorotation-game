@@ -1,0 +1,212 @@
+import { M_TO_FT } from '../sim/aircraft';
+import { HelicopterState } from '../sim/state';
+import { wrapAngle } from '../sim/vec';
+import { mulberry32 } from '../world/rng';
+import { LAKE } from '../world/world';
+import { FlightConfig, StartOverride } from './session';
+
+/** The rules of a Rescue run: everything that shapes how long and how tense it is. */
+export const RESCUE = {
+  seconds: 90,
+  /** Seats aboard, and people waiting on the map at any time. */
+  capacity: 3,
+  waiting: 3,
+  /** Hovering this long inside the ring, below this height (m) and speed (m/s), picks up or drops off. */
+  holdSeconds: 1.5,
+  ringRadius: 14,
+  maxHeight: 9,
+  maxSpeed: 5,
+  /** Points for delivering 0, 1, 2 or 3 people at once. */
+  points: [0, 100, 250, 450],
+  /** Seconds won per pickup and per person delivered; one less after every `shrinkEvery` people delivered. */
+  pickupSeconds: 12,
+  dropSeconds: 8,
+  shrinkEvery: 3,
+  minSeconds: 4,
+  bumpSeconds: 3,
+} as const;
+
+/** Height above the lake at the start of a run, m. */
+export const RESCUE_START_AGL = 10;
+const START_DISTANCE = 30;
+const TICKS = 10;
+/** People wait no further than this from the helipad (m): near at first, further with every rescue. */
+const reach = (rescued: number) => Math.min(620, 330 + 30 * rescued);
+/** The first person of a run is within this distance. */
+const FIRST_REACH = 350;
+
+export const HELIPAD = { x: LAKE.x, z: LAKE.z };
+
+/** Open, fairly flat ground clear of trees, 280 to 620 m from the helipad (tests check each one against the map). */
+export const RESCUE_SPOTS: readonly { x: number; z: number }[] = [
+  [351, 366], [129, 531], [-239, 230], [129, -11], [25, 608], [-291, 378], [-229, 29], [5, -106], [382, 187], [311, 609], [-180, 676],
+  [-159, -167], [270, -149], [464, 407], [171, 809], [-433, 425], [-360, -111], [-129, -257], [572, 59], [534, 474], [-271, 772], [444, -175],
+].map(([x, z]) => ({ x, z }));
+
+export interface Person {
+  id: number;
+  x: number;
+  z: number;
+}
+
+export type RescueEvent =
+  | { type: 'pickup'; seconds: number }
+  | { type: 'dropoff'; people: number; points: number; seconds: number }
+  | { type: 'bump'; seconds: number }
+  | { type: 'tick' }
+  | { type: 'over' };
+
+/** Somewhere worth flying to. `bearing` is in radians, positive to the right of the nose. */
+export interface GuidePoint {
+  kind: 'person' | 'pad';
+  x: number;
+  z: number;
+  distance: number;
+  bearing: number;
+}
+
+type Point = { x: number; z: number };
+const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** The flight a run is flown in: the light helicopter on the arcade model, by day. */
+export const rescueConfig = (run: RescueRun): FlightConfig => ({
+  controls: 'arcade',
+  difficulty: 'easy',
+  freeFlight: true,
+  failureDelay: 1e9,
+  altitudeFt: RESCUE_START_AGL * M_TO_FT,
+  airspeedKt: 0,
+  windKt: 0,
+  windFromDeg: 0,
+  start: run.start,
+});
+
+/** One Rescue run. Watches the helicopter each fixed step; it never moves it. */
+export class RescueRun {
+  /** Hovering beside the helipad, facing the first person. */
+  readonly start: StartOverride;
+  timeLeft: number = RESCUE.seconds;
+  /** The clock starts with the player's first input. */
+  started = false;
+  over = false;
+  score = 0;
+  rescued = 0;
+  bestLoad = 0;
+  aboard = 0;
+  waiting: Person[] = [];
+  /** The pickup or drop-off under way. */
+  hold: { kind: 'person' | 'pad'; progress: number } | null = null;
+  events: RescueEvent[] = [];
+  private held = 0;
+  private holdId = -1;
+  private nextId = 0;
+  private random: () => number;
+
+  constructor(seed: number) {
+    this.random = mulberry32(seed);
+    this.addPerson((p) => apart(p, HELIPAD) <= FIRST_REACH);
+    const first = this.waiting[0];
+    const yaw = Math.atan2(HELIPAD.x - first.x, HELIPAD.z - first.z);
+    this.start = { x: HELIPAD.x - Math.sin(yaw) * START_DISTANCE, z: HELIPAD.z - Math.cos(yaw) * START_DISTANCE, yaw };
+    // The person straight ahead is also the nearest, so the first arrow points where the player already looks.
+    const start = this.start;
+    while (this.waiting.length < RESCUE.waiting) this.addPerson((p) => apart(p, HELIPAD) <= FIRST_REACH + 50 && apart(p, start) > apart(first, start));
+  }
+
+  private addPerson(wanted: (p: Point) => boolean) {
+    const free = RESCUE_SPOTS.filter((p) => !this.waiting.some((w) => w.x === p.x && w.z === p.z));
+    const near = free.filter(wanted);
+    const from = near.length ? near : free;
+    this.waiting.push({ id: this.nextId++, ...from[Math.floor(this.random() * from.length)] });
+  }
+
+  private bonus(base: number) {
+    return Math.max(RESCUE.minSeconds, base - Math.floor(this.rescued / RESCUE.shrinkEvery));
+  }
+
+  step(s: HelicopterState, anyInput: boolean, dt: number): void {
+    if (this.over) return;
+    if (anyInput) this.started = true;
+    if (this.started) {
+      const before = Math.ceil(this.timeLeft - 1e-9);
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      const left = Math.ceil(this.timeLeft - 1e-9);
+      if (left < before && left < TICKS) this.events.push({ type: 'tick' });
+      if (this.timeLeft <= 1e-9) {
+        this.timeLeft = 0;
+        this.over = true;
+        this.hold = null;
+        this.events.push({ type: 'over' });
+        return;
+      }
+    }
+    this.stepHold(s, dt);
+  }
+
+  private stepHold(s: HelicopterState, dt: number) {
+    const inRing = (p: Point) => apart(s.pos, p) <= RESCUE.ringRadius;
+    const steady = s.agl <= RESCUE.maxHeight && s.groundSpeed <= RESCUE.maxSpeed;
+    const person = steady && this.aboard < RESCUE.capacity ? this.waiting.find(inRing) : undefined;
+    const pad = steady && this.aboard > 0 && inRing(HELIPAD);
+    if (!person && !pad) {
+      this.hold = null;
+      this.held = 0;
+      return;
+    }
+    const id = person ? person.id : -1;
+    if (!this.hold || id !== this.holdId) this.held = 0;
+    this.holdId = id;
+    this.held += dt;
+    this.hold = { kind: person ? 'person' : 'pad', progress: Math.min(1, this.held / RESCUE.holdSeconds) };
+    if (this.held < RESCUE.holdSeconds) return;
+    this.hold = null;
+    this.held = 0;
+    if (person) this.pickUp(person);
+    else this.dropOff();
+  }
+
+  private pickUp(p: Person) {
+    const seconds = this.bonus(RESCUE.pickupSeconds);
+    this.aboard++;
+    this.timeLeft += seconds;
+    // The new person is placed while the old one still counts, so nobody reappears on the same spot at once.
+    const within = reach(this.rescued);
+    this.addPerson((q) => apart(q, HELIPAD) <= within);
+    this.waiting = this.waiting.filter((w) => w !== p);
+    this.events.push({ type: 'pickup', seconds });
+  }
+
+  private dropOff() {
+    const people = this.aboard;
+    const points = RESCUE.points[people];
+    const seconds = this.bonus(RESCUE.dropSeconds) * people;
+    this.aboard = 0;
+    this.rescued += people;
+    this.score += points;
+    this.bestLoad = Math.max(this.bestLoad, people);
+    this.timeLeft += seconds;
+    this.events.push({ type: 'dropoff', people, points, seconds });
+  }
+
+  /** The helicopter hit something: it costs time, never the run itself. */
+  bump(): void {
+    if (this.over) return;
+    this.timeLeft = Math.max(0, this.timeLeft - RESCUE.bumpSeconds);
+    this.events.push({ type: 'bump', seconds: RESCUE.bumpSeconds });
+  }
+
+  /** Where to go next, most important first. */
+  guide(s: HelicopterState): GuidePoint[] {
+    const point = (kind: GuidePoint['kind'], p: Point): GuidePoint => ({
+      kind,
+      x: p.x,
+      z: p.z,
+      distance: apart(s.pos, p),
+      bearing: -wrapAngle(Math.atan2(s.pos.x - p.x, s.pos.z - p.z) - s.yaw),
+    });
+    const out: GuidePoint[] = [];
+    if (this.aboard < RESCUE.capacity) out.push(point('person', this.waiting.reduce((a, b) => (apart(s.pos, b) < apart(s.pos, a) ? b : a))));
+    if (this.aboard > 0) out.push(point('pad', HELIPAD));
+    return out;
+  }
+}

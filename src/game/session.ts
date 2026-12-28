@@ -148,7 +148,7 @@ export class FlightSession {
       topNear: (x, z, radius) => world.obstaclesNear(x, z, radius).reduce((top, o) => Math.max(top, o.base + o.height), -Infinity),
     };
     const start = config.start ?? START;
-    const ground = world.heightAt(start.x, start.z);
+    const ground = this.arcade ? this.surroundings.surface(start.x, start.z) : world.heightAt(start.x, start.z);
     this.state = trimmedState({
       x: start.x,
       y: ground + this.aircraft.skidHeight + config.altitudeFt / M_TO_FT,
@@ -158,7 +158,7 @@ export class FlightSession {
       wind: this.wind,
       aircraft: this.aircraft,
     });
-    updateDerived(this.state, this.env);
+    updateDerived(this.state, this.arcade ? { wind: v3(), groundHeight: this.surroundings.surface } : this.env);
     this.rec.start(this.state);
     if (config.start?.autorotating) this.enterAutorotation(config.start.autorotating);
     if (config.start?.settle === 'skids') {

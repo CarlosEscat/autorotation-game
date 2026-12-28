@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import { RESCUE, RESCUE_SPOTS, RescueRun } from '../src/game/rescue';
+import { trimmedState } from '../src/sim/flightModel';
+import { HelicopterState } from '../src/sim/state';
+import { v3 } from '../src/sim/vec';
+import { LAKE, createWorld } from '../src/world/world';
+
+const world = createWorld();
+const DT = 1 / 120;
+const PAD = { x: LAKE.x, z: LAKE.z };
+const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** A helicopter hovering low over a point. */
+function over(p: { x: number; z: number }, o: Partial<HelicopterState> = {}): HelicopterState {
+  return { ...trimmedState({ x: p.x, y: 0, z: p.z, yaw: 0, airspeed: 0, wind: v3() }), agl: 5, groundSpeed: 0, ...o };
+}
+const FAR = { x: 0, z: -1300 };
+function wait(run: RescueRun, s: HelicopterState, seconds: number, input = true) {
+  for (let n = Math.round(seconds / DT); n > 0; n--) run.step(s, input, DT);
+  return run.events.splice(0);
+}
+const collect = (run: RescueRun, n = 1) => {
+  for (let k = 0; k < n; k++) wait(run, over(run.waiting[0]), 1.6);
+};
+const deliver = (run: RescueRun) => wait(run, over(PAD), 1.6);
+
+describe('rescue spots', () => {
+  it('are open, flat, dry and within reach', () => {
+    expect(RESCUE_SPOTS.length).toBeGreaterThanOrEqual(20);
+    for (const p of RESCUE_SPOTS) {
+      expect(dist(p, PAD)).toBeGreaterThanOrEqual(250);
+      expect(dist(p, PAD)).toBeLessThanOrEqual(620);
+      expect(['water', 'rough']).not.toContain(world.surfaceAt(p.x, p.z));
+      expect(world.slopeAt(p.x, p.z)).toBeLessThanOrEqual(0.12);
+      expect(world.obstaclesNear(p.x, p.z, RESCUE.ringRadius)).toEqual([]);
+    }
+  });
+});
+
+describe('rescue clock', () => {
+  it('waits for the first input', () => {
+    const run = new RescueRun(1);
+    wait(run, over(FAR), 5, false);
+    expect(run.timeLeft).toBe(90);
+    wait(run, over(FAR), 1);
+    wait(run, over(FAR), 1, false);
+    expect(run.timeLeft).toBeCloseTo(88, 5);
+  });
+
+  it('ticks through the last ten seconds, ends once, and then nothing changes', () => {
+    const run = new RescueRun(1);
+    const events = wait(run, over(FAR), 91);
+    expect(events.filter((e) => e.type === 'tick')).toHaveLength(10);
+    expect(events.filter((e) => e.type === 'over')).toHaveLength(1);
+    expect(run.over).toBe(true);
+    expect(run.timeLeft).toBe(0);
+    expect(wait(run, over(run.waiting[0]), 3)).toEqual([]);
+    expect(run.aboard).toBe(0);
+  });
+
+  it('a bump costs three seconds, never below zero', () => {
+    const run = new RescueRun(1);
+    wait(run, over(FAR), 1);
+    run.bump();
+    expect(run.timeLeft).toBeCloseTo(86, 5);
+    expect(run.events.splice(0)).toEqual([{ type: 'bump', seconds: 3 }]);
+    wait(run, over(FAR), 85);
+    run.bump();
+    expect(run.timeLeft).toBe(0);
+  });
+});
+
+describe('people', () => {
+  it('starts with three, the first one near and straight ahead', () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const run = new RescueRun(seed);
+      expect(run.waiting).toHaveLength(3);
+      const first = run.waiting[0];
+      expect(dist(first, PAD)).toBeGreaterThanOrEqual(250);
+      expect(dist(first, PAD)).toBeLessThanOrEqual(350);
+      const { x, z, yaw } = run.start;
+      expect(dist({ x, z }, PAD)).toBeCloseTo(30, 5);
+      const [ahead] = run.guide(over({ x, z }, { yaw }));
+      expect(dist(ahead, first)).toBe(0);
+      expect(Math.abs(ahead.bearing)).toBeLessThan(0.01);
+    }
+  });
+
+  it('a new one appears after each pickup, never two at one spot', () => {
+    const run = new RescueRun(3);
+    for (let k = 0; k < 12; k++) {
+      collect(run);
+      expect(run.waiting).toHaveLength(3);
+      expect(new Set(run.waiting.map((p) => `${p.x},${p.z}`)).size).toBe(3);
+      expect(new Set(run.waiting.map((p) => p.id)).size).toBe(3);
+      deliver(run);
+    }
+  });
+
+  it('climbs aboard after 1.5 s low and slow in the ring', () => {
+    const run = new RescueRun(1);
+    const p = run.waiting[0];
+    wait(run, over(p), 1.4);
+    expect(run.aboard).toBe(0);
+    expect(run.hold!.kind).toBe('person');
+    expect(run.hold!.progress).toBeCloseTo(1.4 / 1.5, 2);
+    expect(wait(run, over(p), 0.2)).toEqual([{ type: 'pickup', seconds: 12 }]);
+    expect(run.aboard).toBe(1);
+  });
+
+  it('starts over when the helicopter leaves, climbs or speeds up', () => {
+    for (const o of [{ agl: 9.5 }, { groundSpeed: 5.5 }, { pos: v3(FAR.x, 0, FAR.z) }]) {
+      const run = new RescueRun(1);
+      const p = run.waiting[0];
+      wait(run, over(p), 1.4);
+      wait(run, over(p, o), 0.1);
+      expect(run.hold).toBeNull();
+      wait(run, over(p), 1.4);
+      expect(run.aboard).toBe(0);
+    }
+  });
+
+  it('three fit aboard, no more', () => {
+    const run = new RescueRun(1);
+    collect(run, 3);
+    expect(run.aboard).toBe(3);
+    collect(run);
+    expect(run.aboard).toBe(3);
+    expect(run.hold).toBeNull();
+  });
+});
+
+describe('scoring', () => {
+  it('pays more for people delivered together', () => {
+    for (const [n, points] of [[1, 100], [2, 250], [3, 450]]) {
+      const run = new RescueRun(2);
+      collect(run, n);
+      run.events.length = 0;
+      expect(deliver(run)).toEqual([{ type: 'dropoff', people: n, points, seconds: 8 * n }]);
+      expect([run.score, run.rescued, run.bestLoad, run.aboard]).toEqual([points, n, n, 0]);
+    }
+  });
+
+  it('an empty helicopter gets nothing at the pad', () => {
+    const run = new RescueRun(2);
+    expect(deliver(run)).toEqual([]);
+    expect(run.hold).toBeNull();
+  });
+
+  it('time bonuses shrink after every three delivered, down to four seconds', () => {
+    const run = new RescueRun(4);
+    const bonus: number[][] = [];
+    for (let k = 0; k < 10; k++) {
+      run.timeLeft = 90;
+      const up = wait(run, over(run.waiting[0]), 1.6)[0] as { seconds: number };
+      collect(run, 2);
+      run.events.length = 0;
+      const down = deliver(run)[0] as { seconds: number };
+      bonus.push([up.seconds, down.seconds / 3]);
+    }
+    expect(bonus.slice(0, 5)).toEqual([[12, 8], [11, 7], [10, 6], [9, 5], [8, 4]]);
+    expect(bonus[9]).toEqual([4, 4]);
+  });
+});
+
+describe('guide', () => {
+  const kinds = (n: number) => {
+    const run = new RescueRun(1);
+    collect(run, n);
+    return run.guide(over(PAD)).map((g) => g.kind);
+  };
+  it('shows a person, then both, then only the pad', () => {
+    expect(kinds(0)).toEqual(['person']);
+    expect(kinds(1)).toEqual(['person', 'pad']);
+    expect(kinds(2)).toEqual(['person', 'pad']);
+    expect(kinds(3)).toEqual(['pad']);
+  });
+  it('points at the nearest person, positive to the right', () => {
+    const run = new RescueRun(1);
+    const p = run.waiting[2];
+    const g = run.guide(over({ x: p.x - 50, z: p.z }))[0];
+    expect(g.distance).toBeCloseTo(50, 5);
+    expect(g.bearing).toBeCloseTo(Math.PI / 2, 5);
+  });
+});
+
+it('the same seed gives the same people', () => {
+  const people = (seed: number) => {
+    const run = new RescueRun(seed);
+    collect(run, 3);
+    return run.waiting;
+  };
+  expect(people(7)).toEqual(people(7));
+  expect(people(7)).not.toEqual(people(8));
+});
