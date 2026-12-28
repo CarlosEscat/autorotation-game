@@ -193,3 +193,25 @@ it('the same seed gives the same people', () => {
   expect(people(7)).toEqual(people(7));
   expect(people(7)).not.toEqual(people(8));
 });
+
+describe('why nobody is climbing aboard', () => {
+  const after = (run: RescueRun, s: HelicopterState) => {
+    run.step(s, true, DT);
+    return run.blocked;
+  };
+  it('says too high or too fast inside a ring, and nothing otherwise', () => {
+    const run = new RescueRun(3);
+    const p = run.waiting[0];
+    expect(after(run, over(p, { agl: 19 }))).toBe('high');
+    expect(after(run, over(p, { groundSpeed: 9 }))).toBe('fast');
+    expect(after(run, over(p))).toBeNull();
+    expect(after(run, over(FAR, { agl: 19 }))).toBeNull();
+  });
+  it('is quiet over a person when full, and over the pad with nobody aboard', () => {
+    const run = new RescueRun(3);
+    expect(after(run, over(PAD, { agl: 19 }))).toBeNull();
+    collect(run, 3);
+    expect(after(run, over(run.waiting[0], { agl: 19 }))).toBeNull();
+    expect(after(run, over(PAD, { agl: 19 }))).toBe('high');
+  });
+});

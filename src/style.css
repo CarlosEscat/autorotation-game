@@ -138,6 +138,7 @@ body.arcade :is(.gauge.rpm, .gauge.coll, .hud-center, .hdg, .readout[data-box='v
 }
 
 .rescue-result { text-align: center; }
+body.touch .rescue-result .key .desc { display: none; }
 .rr-score { font: 700 72px/1 var(--menu-font); }
 .rr-best { margin: 6px 0 14px; font: 700 16px var(--menu-font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--legend-2b); }
 .rr-best.new { color: var(--lit-green); }
@@ -450,6 +451,8 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .tc-track { height: min(30vh, 220px); }
   .tc-base { width: min(42vw, 170px); height: min(42vw, 170px); }
   .tc-actions { right: calc(16px + var(--safe-r)); top: auto; bottom: calc(min(42vw, 170px) + 46px + var(--safe-b)); flex-direction: row; }
+  /* A run's clock, arrows and notes fill the top of a narrow screen, so speed and height sit below them. */
+  .hud:has(~ .rescue-hud.visible) .hud-right { top: calc(236px + var(--safe-t)); }
   body.touch .hud-center { top: auto; bottom: calc(min(30vh, 220px) + 56px + var(--safe-b)); left: calc(56px + var(--safe-l)); transform: none; }
   body.touch .warnings { top: calc(240px + var(--safe-t)); }
   body.touch .hint { bottom: auto; top: calc(280px + var(--safe-t)); max-width: 86vw; }
@@ -464,4 +467,9 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .warnings { top: calc(66px + var(--safe-t)); }
   .panel { padding: 14px 18px; }
   .screw { display: none; }
+  .rr-score { font-size: 48px; }
+  .rr-best { margin: 2px 0 8px; }
+  .rescue-result .logbook { margin-bottom: 8px; }
+  .rescue-result .logbook > div { padding: 7px 12px; }
+  .rescue-result .key.main { min-height: 56px; margin-bottom: 0; }
 }

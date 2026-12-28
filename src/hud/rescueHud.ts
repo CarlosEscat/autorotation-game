@@ -2,6 +2,7 @@ import { GuidePoint, RESCUE, RescueEvent, RescueRun } from '../game/rescue';
 import { HelicopterState } from '../sim/state';
 
 const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad: 'HELIPAD' };
+const BLOCKED = { high: 'Go lower', fast: 'Slow down' };
 const POP_SECONDS = 1.6;
 
 /** Clock, score, seats and arrows of a Rescue run. Purely presentational. */
@@ -57,7 +58,7 @@ export class RescueHud {
       this.set(`g${i}-arrow`, `rotate(${((g.bearing * 180) / Math.PI).toFixed(0)}deg)`, turn);
     }
     const full = run.aboard === RESCUE.capacity && !run.hold;
-    this.set('note', prompt ?? (full ? 'FULL: go to the helipad' : ''), text);
+    this.set('note', run.blocked ? BLOCKED[run.blocked] : prompt ?? (full ? 'FULL: go to the helipad' : ''), text);
     this.set('hold', run.hold ? 'on' : '', state);
     if (run.hold) {
       this.set('hold-text', run.hold.kind === 'pad' ? 'Dropping off' : 'Climbing aboard', text);

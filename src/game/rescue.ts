@@ -96,6 +96,8 @@ export class RescueRun {
   waiting: Person[] = [];
   /** The pickup or drop-off under way. */
   hold: { kind: 'person' | 'pad'; progress: number } | null = null;
+  /** Inside a ring, but too high or too fast for anyone to climb in or out. */
+  blocked: 'high' | 'fast' | null = null;
   events: RescueEvent[] = [];
   private held = 0;
   private holdId = -1;
@@ -145,10 +147,10 @@ export class RescueRun {
 
   private stepHold(s: HelicopterState, dt: number) {
     const inRing = (p: Point) => apart(s.pos, p) <= RESCUE.ringRadius;
-    const steady = s.agl <= RESCUE.maxHeight && s.groundSpeed <= RESCUE.maxSpeed;
-    const person = steady && this.aboard < RESCUE.capacity ? this.waiting.find(inRing) : undefined;
-    const pad = steady && this.aboard > 0 && inRing(HELIPAD);
-    if (!person && !pad) {
+    const person = this.aboard < RESCUE.capacity ? this.waiting.find(inRing) : undefined;
+    const pad = this.aboard > 0 && inRing(HELIPAD);
+    this.blocked = !person && !pad ? null : s.agl > RESCUE.maxHeight ? 'high' : s.groundSpeed > RESCUE.maxSpeed ? 'fast' : null;
+    if ((!person && !pad) || this.blocked) {
       this.hold = null;
       this.held = 0;
       return;
