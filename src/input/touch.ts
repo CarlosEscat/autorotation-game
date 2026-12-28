@@ -12,6 +12,8 @@ export class TouchControls {
   private collectiveHandle: HTMLElement;
   private stickBase: HTMLElement;
   private stickKnob: HTMLElement;
+  /** Arcade flight: the lever springs back to the middle and asks for up or down. */
+  private arcade = false;
 
   constructor(
     parent: HTMLElement,
@@ -60,10 +62,14 @@ export class TouchControls {
   private bindCollective() {
     const set = (e: PointerEvent) => {
       const r = this.collectiveTrack.getBoundingClientRect();
-      this.input.touchCollective = clamp(1 - (e.clientY - r.top) / r.height, 0, 1);
+      const at = clamp(1 - (e.clientY - r.top) / r.height, 0, 1);
       this.input.mode = 'touch';
+      if (this.arcade) {
+        this.input.touchClimb = shape(at * 2 - 1);
+        this.setLever(at);
+      } else this.input.touchCollective = at;
     };
-    track(this.collectiveTrack, { down: set, move: set });
+    track(this.collectiveTrack, { down: set, move: set, up: () => this.arcade && this.centreLever() });
   }
 
   private bindStick() {
@@ -71,8 +77,6 @@ export class TouchControls {
     const move = (e: PointerEvent) => {
       const dx = clamp((e.clientX - cx) / radius, -1, 1);
       const dy = clamp((e.clientY - cy) / radius, -1, 1);
-      // Small dead zone, then a gentle curve for fine control near centre.
-      const shape = (v: number) => (Math.abs(v) < 0.08 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.08) / 0.92) ** 1.4);
       this.input.touchRoll = shape(dx);
       this.input.touchPitch = shape(dy); // drag down = aft cyclic = nose up
       this.stickKnob.style.transform = `translate(${dx * radius * 0.7}px, ${dy * radius * 0.7}px)`;
@@ -96,8 +100,27 @@ export class TouchControls {
     });
   }
 
+  /** Arcade flight: a spring-back height lever and a stick to move with; no pedals and no targets. */
+  setArcade(on: boolean) {
+    this.arcade = on;
+    this.root.classList.toggle('arcade', on);
+    this.root.querySelector('.tc-collective .tc-label')!.textContent = on ? 'UP / DOWN' : 'COLL';
+    this.root.querySelector('.tc-stick .tc-label')!.textContent = on ? 'MOVE' : 'CYCLIC';
+    if (on) this.centreLever();
+    else this.input.touchClimb = 0;
+  }
+
+  private centreLever() {
+    this.input.touchClimb = 0;
+    this.setLever(0.5);
+  }
+
   /** Mirror the current collective on the lever (keyboard may also move it). */
   sync(collective: number) {
+    if (!this.arcade) this.setLever(collective);
+  }
+
+  private setLever(collective: number) {
     this.collectiveHandle.style.bottom = `calc(${collective * 100}% - 14px)`;
     (this.collectiveTrack.firstElementChild as HTMLElement).style.height = `${collective * 100}%`;
   }
@@ -113,6 +136,9 @@ export class TouchControls {
     this.root.classList.toggle('visible', v);
   }
 }
+
+/** Small dead zone, then a gentle curve for fine control near centre. */
+const shape = (v: number) => (Math.abs(v) < 0.08 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.08) / 0.92) ** 1.4);
 
 /** Drag on the 3D view to look around the cockpit (mouse or a spare finger). */
 export function attachLook(view: HTMLElement, input: InputManager) {

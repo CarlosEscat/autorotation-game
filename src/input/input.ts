@@ -9,7 +9,7 @@ export type Action = 'cycleTarget' | 'camera' | 'pause' | 'restart' | 'mute' | '
  * drive exactly the same flight model.
  */
 export class InputManager {
-  readonly controls: ControlInputs = { collective: 0.4, cyclicPitch: 0, cyclicRoll: 0, pedal: 0, dropWater: false };
+  readonly controls: ControlInputs = { collective: 0.4, cyclicPitch: 0, cyclicRoll: 0, pedal: 0, climb: 0, dropWater: false };
   /** Which device was used last; the HUD uses it to word hints. */
   mode: 'keyboard' | 'touch' = 'keyboard';
 
@@ -24,6 +24,7 @@ export class InputManager {
   private smPitch = 0;
   private smRoll = 0;
   private smPedal = 0;
+  private smClimb = 0;
 
   // Touch values (already analog)
   touchActive = false;
@@ -32,6 +33,8 @@ export class InputManager {
   touchPedal = 0;
   /** Set when a touch slider moved the collective directly. */
   touchCollective: number | null = null;
+  /** Arcade flight: the spring-back height lever, -1..1. */
+  touchClimb = 0;
 
   /** Head-look offsets (rad), set by dragging on the view. */
   lookYaw = 0;
@@ -53,9 +56,10 @@ export class InputManager {
   /** Reset to the given collective (start of a flight). */
   reset(collective: number) {
     this.controls.collective = collective;
-    this.controls.cyclicPitch = this.controls.cyclicRoll = this.controls.pedal = 0;
-    this.smPitch = this.smRoll = this.smPedal = 0;
+    this.controls.cyclicPitch = this.controls.cyclicRoll = this.controls.pedal = this.controls.climb = 0;
+    this.smPitch = this.smRoll = this.smPedal = this.smClimb = 0;
     this.touchCollective = null;
+    this.touchClimb = 0;
     this.lookYaw = this.lookPitch = 0;
   }
 
@@ -70,6 +74,7 @@ export class InputManager {
     this.smPitch = ramp(this.smPitch, this.keyPitch);
     this.smRoll = ramp(this.smRoll, this.keyRoll);
     this.smPedal = ramp(this.smPedal, this.keyPedal);
+    this.smClimb = ramp(this.smClimb, this.keyCollective);
 
     if (this.touchCollective !== null) {
       c.collective = this.touchCollective;
@@ -81,6 +86,7 @@ export class InputManager {
     const touch = this.touchActive;
     c.cyclicPitch = clamp(touch ? this.touchPitch : this.smPitch, -1, 1);
     c.cyclicRoll = clamp(touch ? this.touchRoll : this.smRoll, -1, 1);
+    c.climb = clamp(this.touchClimb !== 0 ? this.touchClimb : this.smClimb, -1, 1);
     c.dropWater = this.keyDrop || this.touchDrop;
     c.pedal = clamp(this.touchPedal !== 0 ? this.touchPedal : this.smPedal, -1, 1);
 

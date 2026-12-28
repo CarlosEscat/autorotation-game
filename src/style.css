@@ -117,6 +117,7 @@ html, body {
 .tc-btn { min-width: 52px; height: 48px; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.4); background: rgba(10, 12, 18, 0.55); color: var(--ink); font: 800 14px var(--font); touch-action: none; }
 .tc-water { display: none; color: #9fd4ff; border-color: #9fd4ff; }
 body.has-water .tc-water { display: block; }
+.touch-controls.arcade .tc-pedals, .touch-controls.arcade [data-action='cycleTarget'], .touch-controls.arcade .tc-fill { display: none; }
 .tc-btn.off { color: var(--amber); border-color: var(--amber); }
 .tc-btn:active { background: rgba(255, 210, 58, 0.5); }
 
