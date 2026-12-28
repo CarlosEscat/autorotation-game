@@ -5,6 +5,8 @@ import { LandingArea, World } from '../world/world';
 import { HelicopterModel, buildHelicopter } from './helicopterModel';
 import { WaterSpray } from './waterSpray';
 import { FireFx } from './fireFx';
+import { RescueFx } from './rescueFx';
+import { Person, RescueRun } from '../game/rescue';
 import { Fire } from '../game/fire';
 import { Gate, Pad, gateY } from '../game/levels';
 import { StatsOverlay } from './statsOverlay';
@@ -20,6 +22,8 @@ export type CameraMode = 'cockpit' | 'chase';
 
 const HAZE = 0xe6dcc6;
 const FOG_NEAR = 1500, FOG_FAR = 4600;
+/** How long the camera shakes after a bump, s. */
+const SHAKE = 0.3;
 const DAY = { hemiSky: 0xbcd4f0, hemiGround: 0x4f5a3c, hemi: 1.0, sun: 0xffdcb0, sunPower: 2.4, cloud: 0xffffff, beacon: 0xffe14d, blobShadow: 0.3, environment: 0.9 };
 /** Exposure under tone mapping, tuned so the scene is as bright as it was without it. */
 const TONE_EXPOSURE = 1.0;
@@ -91,6 +95,10 @@ export class GameRenderer {
   private spray = new WaterSpray();
   private dropping = false;
   private fireFx: FireFx | null = null;
+  /** Built on the first Rescue run. */
+  private rescueFx: RescueFx | null = null;
+  private shakeFor = 0;
+  private calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private rotorAngle = 0;
   private tailAngle = 0;
   private sweepAngle = 0;
@@ -309,6 +317,20 @@ export class GameRenderer {
     });
   }
 
+  /** People waiting, the helipad ring and the pickup under way; null clears them all. */
+  setRescue(people: Person[] | null, padActive: boolean, hold: RescueRun['hold']) {
+    if (people && !this.rescueFx) {
+      this.rescueFx = new RescueFx(this.world);
+      this.scene.add(this.rescueFx.group);
+    }
+    this.rescueFx?.set(people, padActive, hold);
+  }
+
+  /** A short jolt of the chase camera, unless the player prefers less motion. */
+  shake() {
+    if (!this.calm.matches) this.shakeFor = SHAKE;
+  }
+
   setMode(mode: CameraMode) {
     this.mode = mode;
     if (mode === 'cockpit') this.heli.eye.add(this.camera);
@@ -361,6 +383,7 @@ export class GameRenderer {
     this.spray.update(frameDt, this.dropping, outlet, this.velocity.set(s.vel.x, s.vel.y, s.vel.z), this.surfaceHeight);
 
     this.fireFx?.update(frameDt);
+    this.rescueFx?.update(frameDt, s.pos);
 
     this.rotorAngle += s.omega * frameDt;
     this.tailAngle += s.omega * 5.5 * frameDt;
@@ -406,6 +429,10 @@ export class GameRenderer {
       if (Number.isNaN(this.chasePos.x)) this.chasePos.copy(desired);
       this.chasePos.lerp(desired, Math.min(1, frameDt * 4));
       this.camera.position.copy(this.chasePos);
+      this.shakeFor = Math.max(0, this.shakeFor - frameDt);
+      const jolt = (this.shakeFor / SHAKE) * 0.7;
+      this.camera.position.x += Math.sin(this.shakeFor * 90) * jolt;
+      this.camera.position.y += Math.cos(this.shakeFor * 110) * jolt;
       this.camera.lookAt(s.pos.x, s.pos.y + size, s.pos.z);
       if (look.yaw || look.pitch) this.camera.rotateY(look.yaw), this.camera.rotateX(look.pitch);
     }
