@@ -13,6 +13,8 @@ export interface ControlInputs {
   pedal: number;
   /** Held to open the water tank doors (types with a tank only). */
   dropWater?: boolean;
+  /** Arcade flight only: -1 = down, 0 = hold height, +1 = up. */
+  climb?: number;
 }
 
 export const neutralControls = (collective = 0.4): ControlInputs => ({

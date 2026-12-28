@@ -1,4 +1,5 @@
 import { AIRCRAFT_TYPES, AircraftId, AircraftSpec, GRAVITY, M_TO_FT, MS_TO_KT } from '../sim/aircraft';
+import { ARCADE_TUNING, ArcadeSurroundings, newArcadeMotion, stepArcade } from '../sim/arcadeModel';
 import { SIM_DT, failEngine, rotorAero, stepFlight, trimmedState, updateDerived } from '../sim/flightModel';
 import { ControlInputs, FlightEnvironment, HelicopterState } from '../sim/state';
 import { DEG, Vec3, bodyAxes, clamp, hlen, scale, smoothstep, sub, v3 } from '../sim/vec';
@@ -29,6 +30,8 @@ export interface FlightConfig {
   failureDelay: number; // s of normal flight before the failure
   /** 'easy' adds arcade assists: slower NR decay, auto-cushion near the ground, wider touchdown limits. */
   difficulty?: Difficulty;
+  /** 'arcade' flies the simple hover-when-you-let-go model; 'direct' (the default) works the real controls. */
+  controls?: 'direct' | 'arcade';
   /** Where the flight starts; defaults to START. `autorotating` starts already in a power-off glide. */
   start?: StartOverride;
   /** Set false to turn off easy mode's auto-cushion (the slower NR decay stays). */
@@ -65,12 +68,17 @@ const EASY_LENIENCY = 2.5;
 export const SNORKEL_REACH = 8;
 export const SNORKEL_MAX_SPEED = 6;
 
+/** Arcade flight: how hard an obstacle shoves the helicopter away (m/s), and the least time between two bumps (s). */
+const BUMP_PUSH = 8;
+const BUMP_LIFT = 6;
+const BUMP_GAP = 1;
+
 export const START = { x: 0, z: 1100, yaw: 0 };
 
 export type Phase = 'cruise' | 'autorotation' | 'ground' | 'done';
 
 export interface FlightEvent {
-  type: 'failure' | 'touchdown' | 'strike' | 'crash' | 'stopped' | 'lowG' | 'assist';
+  type: 'failure' | 'touchdown' | 'strike' | 'crash' | 'stopped' | 'lowG' | 'assist' | 'bump';
   text: string;
 }
 
@@ -119,6 +127,9 @@ export class FlightSession {
   /** The snorkel is drawing water from the lake this step. */
   filling = false;
   private flare = new FlareModel();
+  private motion = newArcadeMotion();
+  private surroundings: ArcadeSurroundings;
+  private lastBump = -Infinity;
 
   constructor(
     readonly world: World,
@@ -131,6 +142,11 @@ export class FlightSession {
     // Air moves toward the opposite of where it comes from. North = -Z, east = +X.
     this.wind = scale(v3(-Math.sin(from), 0, Math.cos(from)), config.windKt / MS_TO_KT);
     this.env = { wind: this.wind, groundHeight: world.heightAt };
+    this.surroundings = {
+      surface: (x, z) => (world.surfaceAt(x, z) === 'water' ? world.waterLevel : world.heightAt(x, z)),
+      isWater: (x, z) => world.surfaceAt(x, z) === 'water',
+      topNear: (x, z, radius) => world.obstaclesNear(x, z, radius).reduce((top, o) => Math.max(top, o.base + o.height), -Infinity),
+    };
     const start = config.start ?? START;
     const ground = world.heightAt(start.x, start.z);
     this.state = trimmedState({
@@ -185,6 +201,11 @@ export class FlightSession {
     this.phase = 'autorotation';
   }
 
+  /** Flying the simple arcade model instead of the real one. */
+  get arcade(): boolean {
+    return this.config.controls === 'arcade';
+  }
+
   get easy(): boolean {
     return this.config.difficulty === 'easy';
   }
@@ -200,6 +221,7 @@ export class FlightSession {
   step(c: ControlInputs, dt = SIM_DT): void {
     if (this.phase === 'done') return;
     if (this.phase === 'ground') return this.stepGround(dt);
+    if (this.arcade) return this.stepArcadeFlight(c, dt);
 
     const s = this.state;
     if (this.phase === 'cruise' && !this.config.freeFlight && s.time >= this.config.failureDelay) {
@@ -239,6 +261,35 @@ export class FlightSession {
     if (contact && this.config.freeFlight && this.phase === 'cruise') this.onPoweredContact(contact, dt);
     else if (contact) this.onTouchdown(contact);
     else this.landed = false;
+  }
+
+  /** Arcade flight: no engine trouble and no crashes. Obstacles shove the helicopter away, and it may land anywhere dry. */
+  private stepArcadeFlight(c: ControlInputs, dt: number) {
+    const s = this.state;
+    const m = this.motion;
+    const input = { forward: clamp(-c.cyclicPitch, -1, 1), turn: clamp(c.cyclicRoll + c.pedal, -1, 1), climb: clamp(c.climb ?? 0, -1, 1) };
+    stepArcade(s, m, input, ARCADE_TUNING[this.config.aircraft ?? 'light'], this.surroundings, dt);
+
+    const strike = checkObstacleStrike(s, this.world);
+    if (strike) {
+      // Away from its middle, and up, for as long as they touch: in a thicket, up is always a way out.
+      const dx = s.pos.x - strike.obstacle.x, dz = s.pos.z - strike.obstacle.z;
+      const d = Math.hypot(dx, dz) || 1;
+      m.speed = 0;
+      m.pushX = (dx / d) * BUMP_PUSH;
+      m.pushZ = (dz / d) * BUMP_PUSH;
+      m.climbRate = Math.max(m.climbRate, BUMP_LIFT);
+      if (s.time - this.lastBump >= BUMP_GAP) {
+        this.lastBump = s.time;
+        this.events.push({ type: 'bump', text: 'BUMP' });
+      }
+    }
+
+    this.rec.record(s, dt);
+    this.stepWater(c, dt);
+    const down = s.agl < 0.01 && s.vel.y <= 0 && !this.surroundings.isWater(s.pos.x, s.pos.z);
+    if (down && !this.landed) this.events.push({ type: 'touchdown', text: 'TOUCHDOWN' });
+    this.landed = down;
   }
 
   /**
