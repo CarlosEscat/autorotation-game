@@ -14,7 +14,7 @@ import { ALL_LEVELS, LevelDef, Objective, ObjectiveStatus, TRAINING_LAYOUT, next
 import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
 import { Mode } from './hints';
-import { RescueRun, normalizeRescue, rescueConfig } from './rescue';
+import { RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
 import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
 
@@ -50,6 +50,8 @@ interface Saved {
 interface ActiveRescue {
   run: RescueRun;
   prompts: RescuePrompts | null;
+  /** The best score when the run began: what it has to beat, even if a pause already saved a better one. */
+  bestBefore: number;
 }
 
 interface ActiveLevel {
@@ -253,11 +255,19 @@ export class Game {
     this.launch(rescueConfig(run), null);
     // The licence counts real flying only.
     this.recorder = null;
-    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts() };
+    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest };
     this.rescueHud.setVisible(true);
   }
 
+  /** Keeps what the run has earned, so leaving early or losing the tab costs nothing. */
+  private bankRescue() {
+    if (!this.rescue) return;
+    bankRescue(this.saved, this.rescue.run);
+    save(this.saved);
+  }
+
   private endRescue() {
+    this.bankRescue();
     this.rescue = null;
     this.renderer.setRescue(null, false, null);
     this.rescueHud.setVisible(false);
@@ -351,6 +361,7 @@ export class Game {
   }
 
   private pause() {
+    this.bankRescue();
     this.commitLog();
     this.state = 'paused';
     this.screens.show('pause');
@@ -494,14 +505,12 @@ export class Game {
     const prompt = r.prompts && this.saved.settings.hints ? r.prompts.update(session.state, run, this.input.mode) : null;
     this.rescueHud.update(run, session.state, prompt);
     this.renderer.setRescue(run.waiting, run.aboard > 0, run.hold);
-    if (over) this.finishRescue(run);
+    if (over) this.finishRescue(r);
   }
 
-  private finishRescue(run: RescueRun) {
-    const isBest = run.score > this.saved.rescueBest;
-    if (isBest) this.saved.rescueBest = run.score;
-    if (run.rescued > 0) this.saved.rescuePromptsSeen = true;
-    save(this.saved);
+  private finishRescue({ run, bestBefore }: ActiveRescue) {
+    const isBest = run.score > bestBefore;
+    this.bankRescue();
     this.state = 'results';
     this.touch.setVisible(false);
     this.rescueHud.setVisible(false);

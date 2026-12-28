@@ -221,3 +221,9 @@ export function normalizeRescue(raw: { rescueBest?: unknown; rescuePromptsSeen?:
     rescuePromptsSeen: raw.rescuePromptsSeen === true,
   };
 }
+
+/** Writes what a run has earned so far into the save. Safe to call at any moment, any number of times. */
+export function bankRescue(save: { rescueBest: number; rescuePromptsSeen: boolean }, run: { score: number; rescued: number }) {
+  save.rescueBest = Math.max(save.rescueBest, run.score);
+  if (run.rescued > 0) save.rescuePromptsSeen = true;
+}
