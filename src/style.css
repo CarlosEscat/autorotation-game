@@ -142,8 +142,26 @@ body.touch .rescue-result .key .desc { display: none; }
 .rr-score { font: 700 72px/1 var(--menu-font); }
 .rr-best { margin: 6px 0 14px; font: 700 16px var(--menu-font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--legend-2b); }
 .rr-best.new { color: var(--lit-green); }
-.rescue-result .logbook { margin-bottom: 14px; }
-.rescue-result .logbook > div:first-child { grid-column: auto; }
+.rr-best { margin-bottom: 6px; }
+.rr-facts { margin-bottom: 12px; font-size: 14px; color: var(--legend-2); }
+.panel.rescue-result { width: min(420px, 100%); }
+.rr-keys { margin-top: 14px; }
+.rr-keys .buttons .btn { flex: 1; margin: 0; white-space: nowrap; }
+.hs-table { width: 100%; border-collapse: collapse; background: var(--well); border-radius: 8px; box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7); font: 700 15px/1.2 var(--menu-font); font-variant-numeric: tabular-nums; }
+.hs-table caption { padding-bottom: 8px; text-align: left; }
+.hs-table td { padding: 5px 8px; text-align: right; white-space: nowrap; }
+.hs-table .hs-place { width: 2.4em; color: var(--legend-muted); }
+.hs-table .hs-who { text-align: left; letter-spacing: 0.16em; }
+.hs-table .hs-saved { font-weight: 400; font-size: 13px; color: var(--legend-2); }
+.hs-table .mine td { background: var(--key-face-on, #3a3f44); color: var(--lit-green); }
+.hs-empty { margin: 0 0 12px; color: var(--legend-2); }
+.small-keys { display: flex; flex-wrap: wrap; gap: 10px; }
+.ini { display: flex; justify-content: center; gap: 12px; }
+.ini-col { display: flex; flex-direction: column; gap: 6px; }
+.key.ini-step { width: 64px; min-height: 44px; padding: 0; font-size: 16px; text-align: center; }
+.ini-letter { padding: 8px 0; border: 2px solid transparent; border-radius: 6px; background: var(--well); font: 700 40px/1 var(--menu-font); }
+.ini-letter.on { border-color: var(--lit-green); }
+.ini-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---------- Touch controls ---------- */
 .touch-controls { position: absolute; inset: 0; pointer-events: none; display: none; }
@@ -436,6 +454,15 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .alt-val { font-size: 26px; }
 }
 
+/* Wide but short: the score and keys sit beside the board, so Play again stays in view. */
+@media (max-height: 640px) and (min-width: 600px) {
+  .panel.rescue-result { width: min(700px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto 1fr; gap: 0 20px; }
+  .rr-board { grid-column: 2; grid-row: 1 / 3; }
+  .rr-keys { margin-top: 0; }
+  .ini { align-self: center; margin: 0; }
+  .hs-table td { padding: 3px 8px; }
+}
+
 .rotate-hint { display: none; }
 @media (orientation: portrait) and (pointer: coarse) {
   body.flying .rotate-hint { display: block; position: fixed; top: calc(8px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 5; padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.7); font-size: 12px; pointer-events: none; animation: fadeout 0.6s 4s forwards; }
@@ -469,7 +496,5 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .screw { display: none; }
   .rr-score { font-size: 48px; }
   .rr-best { margin: 2px 0 8px; }
-  .rescue-result .logbook { margin-bottom: 8px; }
-  .rescue-result .logbook > div { padding: 7px 12px; }
   .rescue-result .key.main { min-height: 56px; margin-bottom: 0; }
 }

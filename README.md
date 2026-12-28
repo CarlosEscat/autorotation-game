@@ -29,7 +29,7 @@ Build and serve the app over HTTPS (or `localhost`). Supported browsers then off
 
 ## Play: the Rescue run
 
-One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s). Carry up to three and drop them at the Lake Helipad. A full load is worth far more than three single trips, and every person delivered adds time. You cannot crash: hitting something costs a few seconds. The best score is kept in the browser. The rules and all their numbers are in `src/game/rescue.ts` (`RESCUE`).
+One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s). Carry up to three and drop them at the Lake Helipad. A full load is worth far more than three single trips, and every person delivered adds time. You cannot crash: hitting something costs a few seconds. The ten best runs are kept in the browser, signed with three initials, and shown after every run and under **High scores** in the menu (`src/game/highScores.ts`). The rules and all their numbers are in `src/game/rescue.ts` (`RESCUE`).
 
 ## Controls
 

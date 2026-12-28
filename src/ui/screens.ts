@@ -1,4 +1,5 @@
 import { ARCADE_KEYS, KEY_BINDINGS } from '../input/keyboard';
+import { BOARD_SIZE, InitialsEntry, ScoreEntry } from '../game/highScores';
 import { Difficulty, FlightConfig } from '../game/session';
 import { AIRCRAFT_TYPES, AircraftId } from '../sim/aircraft';
 import { ALL_LEVELS, HEAVY_LEVELS, HEAVY_TIER, LEVELS, LessonState, LevelDef, ObjectiveStatus, TIERS, TierDef, heavyStates, lessonStates, tierOf } from '../game/levels';
@@ -133,9 +134,37 @@ export interface MenuHandlers {
   onLicence(): void;
   onPilotName(name: string, callsign: string): void;
   onPromotionSeen(): void;
+  onScores(): void;
+  /** The player chose the initials for the run on the results screen. */
+  onInitials(initials: string): void;
 }
 
-type ScreenName = 'menu' | 'free' | 'tutorial' | 'pause' | 'results' | 'training' | 'briefing' | 'licence';
+/** What the results screen of a Rescue run shows. */
+export interface RescueResult {
+  score: number;
+  rescued: number;
+  bestLoad: number;
+  isBest: boolean;
+  /** This run's row on the board; no such row when it did not make it. */
+  id: string;
+  scores: ScoreEntry[];
+  /** Points it was short of the board. */
+  short: number;
+  /** What the initials entry starts on. */
+  initials: string;
+}
+
+/** Fingers still busy flying when the clock runs out must not change the initials. */
+const ENTRY_GRACE = 600;
+
+const scoreRow = (e: ScoreEntry | undefined, i: number, current: boolean) =>
+  `<tr${current ? ' class="mine" aria-current="true"' : ''}><td class="hs-place">${i + 1}</td><td class="hs-who">${e?.initials ? esc(e.initials) : '---'}</td>
+    <td class="hs-score">${e ? e.score.toLocaleString('en-US') : ''}</td><td class="hs-saved">${e?.rescued != null ? `${e.rescued} rescued` : ''}</td></tr>`;
+
+const scoreTable = (scores: ScoreEntry[], currentId = '') =>
+  `<table class="hs-table"><caption class="engraved">Top ${BOARD_SIZE} on this device</caption><tbody>${Array.from({ length: BOARD_SIZE }, (_, i) => scoreRow(scores[i], i, !!currentId && scores[i]?.id === currentId)).join('')}</tbody></table>`;
+
+type ScreenName = 'menu' | 'free' | 'tutorial' | 'pause' | 'results' | 'training' | 'briefing' | 'licence' | 'scores';
 
 export class Screens {
   private menu: HTMLElement;
@@ -146,6 +175,10 @@ export class Screens {
   private training: HTMLElement;
   private briefing: HTMLElement;
   private licence: HTMLElement;
+  private scores: HTMLElement;
+  /** The run on the results screen, and its initials while they are being entered. */
+  private result: RescueResult | null = null;
+  private entry: { letters: InitialsEntry; from: number } | null = null;
   /** Sits above every other screen and is not one of `all`, so changing screens never hides it. */
   private promotion: HTMLElement;
   /** What the licence screen is showing, so its Edit and Cancel keys can redraw it. */
@@ -165,7 +198,8 @@ export class Screens {
     this.training = screen(parent, 'training');
     this.briefing = screen(parent, 'briefing');
     this.licence = screen(parent, 'licence');
-    this.all = [this.menu, this.free, this.tutorial, this.pause, this.results, this.training, this.briefing, this.licence];
+    this.scores = screen(parent, 'scores');
+    this.all = [this.menu, this.free, this.tutorial, this.pause, this.results, this.training, this.briefing, this.licence, this.scores];
     // Typing a name must not reach the game's keys (M mutes, P pauses, Enter confirms).
     this.licence.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName !== 'INPUT') return;
@@ -180,6 +214,16 @@ export class Screens {
     });
     this.licence.addEventListener('keyup', (e) => {
       if ((e.target as HTMLElement).tagName === 'INPUT') e.stopPropagation();
+    });
+    // While initials are being entered every key belongs to them, wherever the focus is.
+    document.addEventListener('keydown', (e) => {
+      if (!this.entry || e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === ' ') return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (performance.now() - this.entry.from < ENTRY_GRACE) return;
+      const done = this.entry.letters.key(e.key, e.repeat);
+      if (done) this.closeEntry(done === 'save');
+      else this.syncEntry();
     });
     this.buildMenu();
     this.buildFreeFlight();
@@ -232,7 +276,13 @@ export class Screens {
       else if (a === 'lic-edit') this.redrawLicence(true);
       else if (a === 'lic-cancel') this.redrawLicence(false);
       else if (a === 'lic-save') this.saveName();
-      else if (a === 'promo-ok') this.handlers.onPromotionSeen();
+      else if (a === 'scores') this.handlers.onScores();
+      else if (a === 'ini-edit') this.openEntry();
+      else if (a === 'ini-save') this.closeEntry(true);
+      else if (a === 'ini-step') {
+        this.entry?.letters.step(Number(el!.dataset.i), Number(el!.dataset.by));
+        this.syncEntry();
+      } else if (a === 'promo-ok') this.handlers.onPromotionSeen();
     });
   }
 
@@ -254,7 +304,8 @@ export class Screens {
         <button class="key main" data-a="training"><span class="lamp"></span><span class="legend">Training</span><span class="desc">Guided lessons in four tiers, from first hover to checkride.</span></button>
         <button class="key main" data-a="free"><span class="lamp"></span><span class="legend">Free flight</span><span class="desc">Choose your helicopter, altitude, speed and wind. Land it your way.</span></button>
         <button class="key licence-strip" data-a="licence"></button>
-        <button class="key small" data-a="howto"><span class="legend">How to fly</span></button>
+        <div class="small-keys"><button class="key small" data-a="scores"><span class="legend">High scores</span></button>
+          <button class="key small" data-a="howto"><span class="legend">How to fly</span></button></div>
         <p class="disclaimer">An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.</p>
       </div>`;
   }
@@ -546,23 +597,78 @@ export class Screens {
   }
 
   show(which: ScreenName | null) {
+    if (which !== 'results') this.entry = null;
     this.setPopover(false);
     for (const el of this.all) el.classList.remove('visible');
     if (which) this[which].classList.add('visible');
   }
 
-  /** The end of a Rescue run: one press away from the next. */
-  showRescueResult(r: { score: number; rescued: number; bestLoad: number; best: number; isBest: boolean }) {
-    const fact = (label: string, value: number) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
-    this.results.innerHTML = `<div class="panel small results-panel rescue-result">${SCREWS}
-      <div class="lvl-num">Time's up</div>
-      <div class="rr-score">${r.score}</div>
-      <div class="rr-best${r.isBest ? ' new' : ''}">${r.isBest ? 'New best' : `Best ${r.best}`}</div>
-      <dl class="logbook">${fact('Rescued', r.rescued)}${fact('Best load', r.bestLoad)}</dl>
-      <button class="key main hero" data-a="restart"><span class="lamp"></span><span class="legend">Play again</span><span class="desc">Enter</span></button>
-      <div class="buttons"><button class="btn" data-a="menu">Menu</button></div>
+  /** The end of a Rescue run: one press away from the next, unless the board needs initials first. */
+  showRescueResult(r: RescueResult, askInitials: boolean) {
+    this.result = r;
+    if (askInitials) return this.openEntry();
+    const place = r.scores.findIndex((e) => e.id === r.id) + 1;
+    const note = place
+      ? `${r.isBest ? 'New best · ' : ''}#${place} on this device`
+      : r.score > 0
+        ? `${r.short.toLocaleString('en-US')} ${r.short === 1 ? 'point' : 'points'} short of the top ${BOARD_SIZE}`
+        : 'Bring someone to the helipad to score';
+    this.results.innerHTML = `<div class="panel results-panel rescue-result">${SCREWS}
+      ${this.resultHead(`<div class="rr-best${place ? ' new' : ''}">${note}</div>`)}
+      <div class="rr-board">${scoreTable(r.scores, r.id)}</div>
+      <div class="rr-keys"><button class="key main hero" data-a="restart"><span class="lamp"></span><span class="legend">Play again</span><span class="desc">Enter</span></button>
+        <div class="buttons">${place ? '<button class="btn" data-a="ini-edit">Change initials</button>' : ''}<button class="btn" data-a="menu">Menu</button></div></div>
     </div>`;
     this.show('results');
+  }
+
+  private resultHead(extra: string) {
+    const r = this.result!;
+    return `<div class="rr-head"><div class="lvl-num">Time's up</div><div class="rr-score">${r.score.toLocaleString('en-US')}</div>${extra}
+      <div class="rr-facts">Rescued ${r.rescued} · Best load ${r.bestLoad}</div></div>`;
+  }
+
+  private openEntry() {
+    if (!this.result) return;
+    const arrow = (i: number, by: number) =>
+      `<button class="key ini-step" data-a="ini-step" data-i="${i}" data-by="${by}" aria-label="Letter ${i + 1}, ${by > 0 ? 'next' : 'previous'}">${by > 0 ? '▲' : '▼'}</button>`;
+    this.results.innerHTML = `<div class="panel results-panel rescue-result">${SCREWS}
+      ${this.resultHead('<div class="rr-best new">You made the top ' + BOARD_SIZE + '</div>')}
+      <div class="rr-board ini" role="group" aria-label="Your initials">${[0, 1, 2].map((i) => `<div class="ini-col">${arrow(i, 1)}<div class="ini-letter"></div>${arrow(i, -1)}</div>`).join('')}</div>
+      <div class="rr-keys"><button class="key main hero" data-a="ini-save"><span class="lamp"></span><span class="legend">Save initials</span><span class="desc">Type three letters, then Enter</span></button></div>
+      <div class="ini-live" role="status"></div>
+    </div>`;
+    const own = this.result.scores.find((e) => e.id === this.result!.id)?.initials;
+    this.entry = { letters: new InitialsEntry(own || this.result.initials), from: performance.now() };
+    this.syncEntry();
+    this.show('results');
+  }
+
+  private syncEntry() {
+    if (!this.entry) return;
+    const { value, slot } = this.entry.letters;
+    this.results.querySelectorAll<HTMLElement>('.ini-letter').forEach((el, i) => {
+      el.textContent = value[i];
+      el.classList.toggle('on', i === slot);
+    });
+    this.results.querySelector('.ini-live')!.textContent = `Initials ${[...value].join(' ')}`;
+  }
+
+  private closeEntry(keep: boolean) {
+    if (!this.entry || !this.result) return;
+    const { value } = this.entry.letters;
+    this.entry = null;
+    if (keep) this.handlers.onInitials(value);
+    else this.showRescueResult(this.result, false);
+  }
+
+  showScores(scores: ScoreEntry[]) {
+    this.scores.innerHTML = `<div class="panel small scores-panel">${SCREWS}
+      <header class="sub-head">${backKey()}<h2 class="screen-title">High scores</h2></header>
+      ${scores.length ? '' : '<p class="hs-empty">No scores yet. Press Play and be the first.</p>'}
+      ${scoreTable(scores)}
+    </div>`;
+    this.show('scores');
   }
 
   /** Fly around ended in a crash: no score, just try again or leave. */

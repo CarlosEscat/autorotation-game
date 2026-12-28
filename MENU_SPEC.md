@@ -8,12 +8,13 @@ Handoff for implementing the new menu screens in the game repo. The visual refer
 Main ─┬─ Play ── fly (Rescue run) ── results
       ├─ Training ── tier list (linear path) ── lesson
       ├─ Free flight ── setup ── fly
+      ├─ High scores ── top 10 of Play runs on this device
       ├─ How to fly (overlay, not designed yet)
       ├─ Sound key (top right, toggles mute)
       └─ Settings key (top right, opens popover: Sound, Coaching hints)
 ```
 
-- Main menu has exactly three primary actions (Play, Training, Free flight) plus "How to fly".
+- Main menu has exactly three primary actions (Play, Training, Free flight) plus the small keys "High scores" and "How to fly".
 - Free flight is **fly-around only**: no engine failure, no scenario choice.
 - Emergency practice lives in the Training "Emergency" tier.
 - Every sub-screen has a back key (top left of its panel) that returns to Main.
@@ -88,7 +89,7 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 
 ### 4.1 Main menu
 - Left-aligned panel, 520px wide, vertically centered, 72px from the left edge. Scene with the helicopter is visible on the right.
-- Contents, top to bottom: title, hazard stripe, tagline ("Grab the stick. People need you."), **Play** key, **Training** key, **Free flight** key, **How to fly** key (small, no lamp), disclaimer line ("An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.").
+- Contents, top to bottom: title, hazard stripe, tagline ("Grab the stick. People need you."), **Play** key, **Training** key, **Free flight** key, **High scores** and **How to fly** keys (small, no lamp, side by side), disclaimer line ("An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.").
 - Main keys are 104px high. Legend plus one-line description:
   - Play: "Rescue as many people as you can."
   - Training: "Guided lessons in four tiers, from first hover to checkride."

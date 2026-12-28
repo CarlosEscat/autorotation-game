@@ -14,6 +14,7 @@ import { ALL_LEVELS, LevelDef, Objective, ObjectiveStatus, TRAINING_LAYOUT, next
 import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
 import { Mode } from './hints';
+import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
 import { RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
 import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
@@ -45,6 +46,9 @@ interface Saved {
   /** Best Rescue run score, and whether the first-run prompts have done their job. */
   rescueBest: number;
   rescuePromptsSeen: boolean;
+  /** The high score board of this device, best first, and the initials last used on it. */
+  scores: ScoreEntry[];
+  initials: string;
 }
 
 interface ActiveRescue {
@@ -52,6 +56,9 @@ interface ActiveRescue {
   prompts: RescuePrompts | null;
   /** The best score when the run began: what it has to beat, even if a pause already saved a better one. */
   bestBefore: number;
+  /** Names this run on the high score board, and when it began. */
+  id: string;
+  at: number;
 }
 
 interface ActiveLevel {
@@ -79,6 +86,8 @@ function load(): Saved {
     muted: false,
     pilot: newPilot(),
     ...normalizeRescue({}),
+    scores: [],
+    initials: '',
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -86,7 +95,7 @@ function load(): Saved {
     const parsed = JSON.parse(raw) as Partial<Saved>;
     // Older saves predate newer settings or offered other choices (70 kt, 8 kt wind): snap them onto today's.
     // The layout comes from the save alone: one without it predates the migration.
-    const saved = { ...fallback, ...parsed, settings: normalizeSettings(parsed.settings), trainingLayout: parsed.trainingLayout, pilot: normalizePilot(parsed.pilot), ...normalizeRescue(parsed) };
+    const saved = { ...fallback, ...parsed, settings: normalizeSettings(parsed.settings), trainingLayout: parsed.trainingLayout, pilot: normalizePilot(parsed.pilot), ...normalizeRescue(parsed), ...normalizeScores(parsed, normalizeRescue(parsed).rescueBest) };
     updateRank(saved.pilot, saved.training);
     return migrateTraining(saved);
   } catch {
@@ -181,6 +190,8 @@ export class Game {
         this.screens.setPilot(this.saved.pilot, this.saved.training);
         this.screens.showLicence(this.saved.pilot, this.saved.training);
       },
+      onScores: () => this.screens.showScores(this.saved.scores),
+      onInitials: (v) => this.setInitials(v),
       onPromotionSeen: () => this.promotionSeen(),
       onNextLevel: () => this.toBriefing(nextLevelIndex(this.level?.index ?? -1) ?? -1),
     });
@@ -255,15 +266,26 @@ export class Game {
     this.launch(rescueConfig(run), null);
     // The licence counts real flying only.
     this.recorder = null;
-    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest };
+    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now() };
     this.rescueHud.setVisible(true);
   }
 
   /** Keeps what the run has earned, so leaving early or losing the tab costs nothing. */
   private bankRescue() {
     if (!this.rescue) return;
-    bankRescue(this.saved, this.rescue.run);
+    const { run, id, at } = this.rescue;
+    bankRescue(this.saved, run);
+    this.saved.scores = recordScore(this.saved.scores, { id, initials: this.saved.initials, score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, at });
     save(this.saved);
+  }
+
+  /** Signs the run on the results screen, and every later one until they are changed again. */
+  private setInitials(initials: string) {
+    if (!this.rescue) return;
+    this.saved.initials = initials;
+    this.saved.scores = renameScore(this.saved.scores, this.rescue.id, initials);
+    save(this.saved);
+    this.showRescueResult(this.rescue, false);
   }
 
   private endRescue() {
@@ -516,7 +538,16 @@ export class Game {
     this.rescueHud.setVisible(false);
     if (isBest) this.audio.fanfare();
     else this.audio.timeUp();
-    this.screens.showRescueResult({ score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, best: this.saved.rescueBest, isBest });
+    this.showRescueResult(this.rescue!, !this.saved.initials);
+  }
+
+  private showRescueResult({ run, bestBefore, id }: ActiveRescue, ask: boolean) {
+    const isBest = run.score > bestBefore;
+    const { scores, initials, pilot } = this.saved;
+    this.screens.showRescueResult(
+      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name) },
+      ask && scores.some((e) => e.id === id),
+    );
   }
 
   private handleEvents(session: FlightSession) {
