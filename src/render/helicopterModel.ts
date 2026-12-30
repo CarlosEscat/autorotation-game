@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HeliLights, buildHeliLights } from './heliLights';
 import { AIRCRAFT, AIRCRAFT_TYPES, AircraftId, AircraftSpec } from '../sim/aircraft';
+import { buildFastCockpit } from './fastCockpit';
 import { buildFastExterior } from './fastModel';
 import { buildHeavyExterior } from './heavyModel';
 import { PALETTE, lambert, paint } from './materials';
@@ -16,6 +17,15 @@ export interface Airframe {
   tailRotor: THREE.Group;
   /** A propeller facing backwards, seen face-on by the chase camera: its blades blur into a disc like the rotor's. */
   propeller?: { blades: THREE.Group; at: THREE.Vector3; radius: number };
+}
+
+export interface Cockpit {
+  cockpit: THREE.Group;
+  cyclic: THREE.Group;
+  collective: THREE.Group;
+  eye: THREE.Object3D;
+  /** The night glow's place and outline, for a dashboard shaped unlike the shared one. */
+  glow?: { at: THREE.Vector3; tilt: number; shape: THREE.BufferGeometry };
 }
 
 export interface HelicopterModel {
@@ -218,8 +228,8 @@ function buildRotor(A: AircraftSpec) {
   return { rotor, rotorDisc, rotorSweep, counterRotors: [below(rotor), counterSweep] };
 }
 
-/** Cockpit interior (pilot in the right seat), shared by every type. */
-function buildCockpit() {
+/** Cockpit interior (pilot in the right seat), shared by the light and heavy types. */
+function buildCockpit(): Cockpit {
   const cockpit = new THREE.Group();
   const dark = mat(0x3a3a40);
   // A slim, low panel in matte warm charcoal: it reads clearly against the terrain and
@@ -278,7 +288,7 @@ const EXTERIORS: Record<AircraftId, (A: AircraftSpec) => Airframe> = {
 };
 
 /** Where the cockpit sits: the heavy type's flight deck is in the nose, the fast one's seats are on the centre line. */
-const COCKPIT_AT: Record<AircraftId, [number, number, number]> = { light: [0, 0, 0], heavy: [0.2, 0.05, -3.4], fast: [-0.36, 0, -0.9] };
+const COCKPIT_AT: Record<AircraftId, [number, number, number]> = { light: [0, 0, 0], heavy: [0.2, 0.05, -3.4], fast: [0, 0, -0.9] };
 
 export function buildHelicopter(id: AircraftId = 'light'): HelicopterModel {
   const A = AIRCRAFT_TYPES[id].spec;
@@ -286,7 +296,7 @@ export function buildHelicopter(id: AircraftId = 'light'): HelicopterModel {
   root.rotation.order = 'YXZ';
   const { exterior, tailRotor, propeller } = EXTERIORS[id](A);
   const { rotor, rotorDisc, rotorSweep, counterRotors } = buildRotor(A);
-  const { cockpit, cyclic, collective, eye } = buildCockpit();
+  const { cockpit, cyclic, collective, eye, glow } = id === 'fast' ? buildFastCockpit() : buildCockpit();
   cockpit.position.set(...COCKPIT_AT[id]);
   if (propeller) {
     // Part of the rotor disc, so it appears and fades with it.
@@ -303,6 +313,12 @@ export function buildHelicopter(id: AircraftId = 'light'): HelicopterModel {
 
   const lights = buildHeliLights(id);
   cockpit.add(lights.panelGlow);
+  if (glow) {
+    lights.panelGlow.position.copy(glow.at);
+    lights.panelGlow.rotation.x = glow.tilt;
+    lights.panelGlow.geometry.dispose();
+    lights.panelGlow.geometry = glow.shape;
+  }
   root.add(exterior, shadowProxy, cockpit, rotor, rotorDisc, rotorSweep, lights.group, lights.spot, lights.spot.target);
   return { lights, root, exterior, shadowProxy, cockpit, rotor, rotorDisc, rotorSweep, counterRotors, tailRotor, propBlades: propeller?.blades, cyclic, collective, eye };
 }
