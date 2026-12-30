@@ -474,6 +474,8 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 }
 /* Too narrow for arrows beside the helicopter: they sit below it, within reach of both thumbs. */
 @media (max-width: 599px) {
+  .field-alt .seg { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .field-alt .seg-key.tall { min-height: 78px; padding-top: 16px; }
   .hg-sheet .alt-val { font-size: 22px; white-space: nowrap; }
   .hg-sheet .seg-key { padding-left: 4px; padding-right: 4px; letter-spacing: 0; }
   .hg-stage { align-items: flex-end; padding-bottom: 14px; }

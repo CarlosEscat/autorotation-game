@@ -164,6 +164,9 @@ export class FlightSession {
     if (config.start?.settle === 'skids') {
       this.state.collective = 0.15;
       this.landed = true;
+      // The trimmed start drifts with the wind; on the ground it stands still.
+      this.state.vel = v3();
+      updateDerived(this.state, this.env);
     } else if (config.start?.settle === 'hover') this.trimHover();
   }
 

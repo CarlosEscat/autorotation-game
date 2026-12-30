@@ -109,10 +109,10 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - Header: back key to Main, title "Free flight", and the place in the line ("1 of 2").
 - Arrows on both sides switch helicopter and go round at the ends; so do the left and right arrow keys and a swipe. On narrow screens the arrows sit below the helicopter.
 - Panel at the bottom (at the side on short landscape screens): name, one-line description, three facts in words (Speed, Agility, Drops water), a one-line summary (e.g. "700 ft · Arcade · Day" or "1500 ft · 90 kt · 15 kt from NNW · Realistic · Day") with a **Change** key, and the **Start flight** key (green border, lit green lamp, play icon).
-- **Change** opens the "Flight settings" panel over the scene, closed by Done, Escape or a press outside it. Fields, in order: **Start altitude** (three tall keys: 700 ft "Low and close to the ground", 1000 ft "Balanced", 1500 ft "Room to explore"); **Difficulty** (Arcade / Realistic); **Time of day** (Day / Night); **Airspeed** (60 / 75 / 90 kt); **Wind** (Calm / 10 kt / 15 kt, plus a small compass showing the direction, arrow dimmed when Calm).
-- Airspeed and Wind show only while Realistic is chosen. Arcade starts in a still hover; the chosen speed and wind are kept for the next Realistic flight.
+- **Change** opens the "Flight settings" panel over the scene, closed by Done, Escape or a press outside it. Fields, in order: **Start** (four tall keys: Airport "Take off from the runway", 700 ft "Low and close to the ground", 1000 ft "Balanced", 1500 ft "Room to explore"); **Difficulty** (Arcade / Realistic); **Time of day** (Day / Night); **Airspeed** (60 / 75 / 90 kt); **Wind** (Calm / 10 kt / 15 kt, plus a small compass showing the direction, arrow dimmed when Calm).
+- Airspeed and Wind show only while Realistic is chosen, and Airspeed not for an Airport start, which begins parked on the runway with the engine running. Arcade starts in a still hover; the chosen speed and wind are kept for the next Realistic flight.
 - Defaults: Trainer, 700 ft, Arcade, day; 90 kt and 15 kt from NNW once Realistic is chosen. Remember the last-used values between sessions.
-- Altitude here is the **start height only**. There is no engine failure in this mode.
+- The choice here is **where the flight starts only**. There is no engine failure in this mode.
 - Coaching hints are not shown here; they come from the global setting.
 
 ### 4.4 Training

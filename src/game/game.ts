@@ -7,7 +7,7 @@ import { TouchControls, attachLook } from '../input/touch';
 import { CameraMode, GameRenderer } from '../render/renderer';
 import { parkedPose, showroomSpot } from '../render/showroom';
 import { AIRCRAFT_TYPES, AircraftId, RPM } from '../sim/aircraft';
-import { DEFAULT_SETTINGS, Screens, Settings, configFromSettings, normalizeSettings } from '../ui/screens';
+import { DEFAULT_SETTINGS, Screens, Settings, configFromSettings, fromAirport, normalizeSettings } from '../ui/screens';
 import { World, createWorld } from '../world/world';
 import { FixedStepper } from './fixedStep';
 import { computeGuidance, nextTargetAhead } from './guidance';
@@ -125,8 +125,9 @@ function save(s: Saved) {
 
 /** Top-level glue: state machine, main loop, and wiring between modules. */
 /** What a Free flight opens with: how to fly, and what the helicopter can do. */
-function flyAroundCue(arcade: boolean, water: boolean, mode: Mode): string {
+function flyAroundCue(arcade: boolean, water: boolean, parked: boolean, mode: Mode): string {
   const touch = mode === 'touch';
+  if (parked) return `${touch ? 'Slide the left lever up' : 'Hold W'} to take off.${arcade ? ` ${touch ? 'The right stick flies' : 'Fly with ↑ ↓ ← →'}; let go to hover.` : ' The engine will not fail.'}`;
   const drop = `Hold ${touch ? 'H₂O' : 'Space'} to drop water; hover low over the lake to refill the tank.`;
   if (!arcade) return water ? `The engines will not fail. ${drop}` : 'The engine will not fail. Explore, land anywhere and take off again.';
   const fly = touch ? 'Right stick flies, left lever goes up and down.' : 'Fly with ↑ ↓ ← →, go up and down with W and S.';
@@ -516,7 +517,7 @@ export class Game {
         l && this.state === 'flying'
           ? { title: `${l.def.label} · ${l.def.title}${countdown(l.status.timeLeft)}`, text: l.status.text, progress: l.status.progress }
           : this.free && this.saved.settings.hints && this.state === 'flying' && s.time < 8
-            ? { title: 'Fly around', text: flyAroundCue(session.arcade, session.waterLevel !== null, this.input.mode), progress: null }
+            ? { title: 'Fly around', text: flyAroundCue(session.arcade, session.waterLevel !== null, fromAirport(this.saved.settings), this.input.mode), progress: null }
             : null;
       this.hud.setLesson(lesson);
       this.hud.update(

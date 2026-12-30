@@ -12,6 +12,7 @@ import { BRIEFINGS } from './briefings';
 export interface Settings {
   aircraft: AircraftId;
   difficulty: Difficulty;
+  /** Height the flight starts at; 0 means parked at the airport. */
   altitudeFt: number;
   airspeedKt: number;
   wind: 'calm' | 'light' | 'strong';
@@ -39,6 +40,10 @@ export const TIMES: Record<Settings['time'], string> = { day: 'Day', night: 'Nig
 
 export const DEFAULT_SETTINGS: Settings = { aircraft: 'light', difficulty: 'easy', altitudeFt: 700, airspeedKt: 90, wind: 'strong', hints: true, time: 'day' };
 
+/** Free flight from the airport (`altitudeFt` 0): on the runway near its south end, facing up its length. */
+export const AIRPORT_START = { x: -180, z: -250, yaw: 0 };
+export const fromAirport = (s: Settings) => s.altitudeFt === 0;
+
 const nearest = (opts: number[], v: number) => opts.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
 
 /** Settings from a save, snapped onto the choices the Free flight screen offers. */
@@ -47,7 +52,7 @@ export function normalizeSettings(s: Partial<Settings> = {}): Settings {
   return {
     aircraft: s.aircraft === 'heavy' ? 'heavy' : 'light',
     difficulty: s.difficulty === 'normal' ? 'normal' : 'easy',
-    altitudeFt: nearest(ALTITUDES.map((a) => a.ft), Number(s.altitudeFt) || d.altitudeFt),
+    altitudeFt: s.altitudeFt === 0 ? 0 : nearest(ALTITUDES.map((a) => a.ft), Number(s.altitudeFt) || d.altitudeFt),
     airspeedKt: nearest(AIRSPEEDS, Number(s.airspeedKt) || d.airspeedKt),
     wind: s.wind && s.wind in WIND_PRESETS ? s.wind : d.wind,
     hints: s.hints ?? d.hints,
@@ -59,11 +64,13 @@ export function normalizeSettings(s: Partial<Settings> = {}): Settings {
 export function configFromSettings(s: Settings): FlightConfig {
   const w = WIND_PRESETS[s.wind];
   const arcade = s.difficulty === 'easy';
+  const parked = fromAirport(s);
   return {
     aircraft: s.aircraft,
     altitudeFt: s.altitudeFt,
     // Arcade starts in a still hover: nothing moves until the player does.
-    airspeedKt: arcade ? 0 : startAirspeed(s),
+    airspeedKt: arcade || parked ? 0 : startAirspeed(s),
+    ...(parked ? { start: { ...AIRPORT_START, settle: 'skids' as const } } : {}),
     windKt: arcade ? 0 : w.kt,
     windFromDeg: w.from,
     failureDelay: 1e9,
@@ -79,8 +86,8 @@ const windText = (w: { kt: number; from: number }) => (w.kt === 0 ? 'Calm' : `${
 /** "700 ft · Arcade · Day", or "700 ft · 90 kt · 15 kt from NNW · Realistic · Day" */
 export const flightSummary = (s: Settings) =>
   [
-    `${s.altitudeFt} ft`,
-    ...(s.difficulty === 'easy' ? [] : [`${startAirspeed(s)} kt`, windText(WIND_PRESETS[s.wind])]),
+    fromAirport(s) ? 'Airport' : `${s.altitudeFt} ft`,
+    ...(s.difficulty === 'easy' ? [] : [...(fromAirport(s) ? [] : [`${startAirspeed(s)} kt`]), windText(WIND_PRESETS[s.wind])]),
     DIFFICULTIES[s.difficulty],
     TIMES[s.time],
   ].join(' · ');
@@ -350,7 +357,7 @@ export class Screens {
       </div>
       <div class="hg-sheet" hidden><div class="panel ff-panel" role="dialog" aria-modal="true" aria-labelledby="ff-title">${SCREWS}
         <h2 class="screen-title ff-title" id="ff-title">Flight settings</h2>
-        ${field('alt', 'Start altitude', ALTITUDES.map((a) => seg('alt', a.ft, `<span class="alt-val">${a.ft}<small> ft</small></span><span class="desc">${esc(a.caption)}</span>`, 'tall')).join(''))}
+        ${field('alt', 'Start', seg('alt', 0, '<span class="alt-val">Airport</span><span class="desc">Take off from the runway</span>', 'tall') + ALTITUDES.map((a) => seg('alt', a.ft, `<span class="alt-val">${a.ft}<small> ft</small></span><span class="desc">${esc(a.caption)}</span>`, 'tall')).join(''))}
         <div class="ff-grid">
           ${field('diff', 'Difficulty', Object.entries(DIFFICULTIES).map(([k, l]) => seg('diff', k, `<span class="legend">${l}</span>`)).join(''))}
           ${field('time', 'Time of day', Object.entries(TIMES).map(([k, l]) => seg('time', k, `<span class="legend">${l}</span>`)).join(''))}
@@ -422,8 +429,10 @@ export class Screens {
     for (const k of this.free.querySelectorAll<HTMLElement>('[data-a="pick"]')) k.setAttribute('aria-pressed', String(cur[k.dataset.f!] === k.dataset.v));
     // The airspeed keys keep their place but show the speeds of the chosen helicopter.
     this.free.querySelectorAll<HTMLElement>('.ias-label').forEach((el, i) => (el.textContent = `${startAirspeed({ ...s, airspeedKt: AIRSPEEDS[i] })} kt`));
-    // Arcade has no wind and starts in a hover.
-    for (const f of ['ias', 'wind']) this.free.querySelector<HTMLElement>(`.field-${f}`)!.hidden = s.difficulty === 'easy';
+    // Arcade has no wind and starts in a hover; from the airport every flight starts standing still.
+    const hide = (f: string, on: boolean) => (this.free.querySelector<HTMLElement>(`.field-${f}`)!.hidden = on);
+    hide('wind', s.difficulty === 'easy');
+    hide('ias', s.difficulty === 'easy' || fromAirport(s));
     const w = WIND_PRESETS[s.wind];
     const compass = this.free.querySelector<SVGElement>('.compass')!;
     compass.classList.toggle('calm', w.kt === 0);
