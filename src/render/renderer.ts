@@ -5,6 +5,8 @@ import { LandingArea, World } from '../world/world';
 import { HelicopterModel, buildHelicopter } from './helicopterModel';
 import { WaterSpray } from './waterSpray';
 import { FireFx } from './fireFx';
+import { CrashFx, CrashImpact } from './crashFx';
+import { LANDING_LIGHT_POWER } from './heliLights';
 import { RescueFx } from './rescueFx';
 import { Person, RescueRun } from '../game/rescue';
 import { Fire } from '../game/fire';
@@ -23,8 +25,8 @@ export type CameraMode = 'cockpit' | 'chase' | 'showroom';
 
 const HAZE = 0xe6dcc6;
 const FOG_NEAR = 1500, FOG_FAR = 4600;
-/** How long the camera shakes after a bump, s. */
-const SHAKE = 0.3;
+/** How long and how far the camera shakes after a bump, s and m. */
+const SHAKE = 0.3, SHAKE_SIZE = 0.7;
 const DAY = { hemiSky: 0xbcd4f0, hemiGround: 0x4f5a3c, hemi: 1.0, sun: 0xffdcb0, sunPower: 2.4, cloud: 0xffffff, beacon: 0xffe14d, blobShadow: 0.3, environment: 0.9 };
 /** Exposure under tone mapping, tuned so the scene is as bright as it was without it. */
 const TONE_EXPOSURE = 1.0;
@@ -98,7 +100,13 @@ export class GameRenderer {
   private fireFx: FireFx | null = null;
   /** Built on the first Rescue run. */
   private rescueFx: RescueFx | null = null;
+  private crashFx = new CrashFx();
+  /** Seconds left of the current shake, how long it lasts in all, and its size, m. */
   private shakeFor = 0;
+  private shakeTime = SHAKE;
+  private shakeSize = SHAKE_SIZE;
+  /** Told of every explosion of a crash as it is seen, so the sound matches; `size` is 1 for a full one. */
+  onBlast: (size: number, water: boolean) => void = () => {};
   private calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private rotorAngle = 0;
   private tailAngle = 0;
@@ -169,7 +177,11 @@ export class GameRenderer {
     this.runway = world.areas.find((a) => a.id === 'runway');
     this.beacon = buildTargetBeacon();
     this.beaconColumn = (this.beacon.getObjectByName('column') as THREE.Mesh).material as THREE.MeshBasicMaterial;
-    this.scene.add(this.beacon, this.spray.points);
+    this.scene.add(this.beacon, this.spray.points, this.crashFx.group);
+    this.crashFx.onBlast = (size, water) => {
+      this.shake(2.2 * size, 0.9 * size);
+      this.onBlast(size, water);
+    };
     // Grass grows on open ground only: not on the airport's hard standing, nor round buildings, tanks and boulders.
     const paved = pavedPatches(world);
     const onPaving = (x: number, z: number) => paved.some((p) => {
@@ -181,6 +193,7 @@ export class GameRenderer {
 
     this.heli = this.modelFor(AIRCRAFT);
     this.heli.eye.add(this.camera);
+    this.crashFx.prepare(AIRCRAFT, this.heli.exterior);
 
     this.shadow = new THREE.Mesh(
       new THREE.CircleGeometry(2.6, 10).rotateX(-Math.PI / 2),
@@ -195,6 +208,7 @@ export class GameRenderer {
     this.grass.mesh.visible = true;
     this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
     this.grass.mesh.visible = false;
+    this.crashFx.group.visible = false;
   }
 
   private modelFor(spec: AircraftSpec): HelicopterModel {
@@ -219,6 +233,7 @@ export class GameRenderer {
     this.heli.root.visible = false;
     this.heli = this.modelFor(spec);
     this.heliSpec = spec;
+    this.crashFx.prepare(spec, this.heli.exterior);
     this.heli.root.visible = true;
     this.shadow.scale.setScalar(spec.rotorRadius / AIRCRAFT.rotorRadius);
     this.syncHeliLights();
@@ -274,6 +289,13 @@ export class GameRenderer {
     this.clouds.color.setHex(on ? NIGHT.cloud : DAY.cloud);
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = on ? NIGHT.blobShadow : DAY.blobShadow;
     this.beacon.traverse((o) => ((o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.color.setHex(DAY.beacon).multiplyScalar(on ? NIGHT.unlit : 1));
+    this.compileHidden();
+  }
+
+  /** Other lighting means other shaders: builds them now for what is still hidden, so an explosion does not stall on them. */
+  private compileHidden() {
+    this.renderer.shadowMap.enabled = this.shadows && !this.night;
+    this.renderer.compileAsync(this.scene, this.camera).catch(() => {});
   }
 
   /** Windsocks depend on the wind of the current flight. */
@@ -332,8 +354,21 @@ export class GameRenderer {
   }
 
   /** A short jolt of the chase camera, unless the player prefers less motion. */
-  shake() {
-    if (!this.calm.matches) this.shakeFor = SHAKE;
+  shake(size = SHAKE_SIZE, seconds = SHAKE) {
+    if (this.calm.matches) return;
+    this.shakeFor = this.shakeTime = seconds;
+    this.shakeSize = size;
+  }
+
+  /** The helicopter of this flight has crashed: blows it up, watched from outside. */
+  crash(s: HelicopterState, impact: CrashImpact, wind: { x: number; z: number }) {
+    this.useModel(s.aircraft);
+    if (this.mode === 'cockpit') this.setMode('chase');
+    this.crashFx.start({
+      state: s, impact, wind, exterior: this.heli.exterior, night: this.night, calm: this.calm.matches,
+      floorAt: this.surfaceHeight,
+      isWater: (x, z) => this.world.surfaceAt(x, z) === 'water',
+    });
   }
 
   /** The free part of the window, px: the showroom camera centres the helicopter there. */
@@ -389,8 +424,10 @@ export class GameRenderer {
       return true;
     }
     // At night the shadow map is already off: dropping it would cost the day its shadow and save nothing now.
-    if (this.shadows && !this.night) this.shadows = false;
-    else if (this.maxPixelRatio > 1) {
+    if (this.shadows && !this.night) {
+      this.shadows = false;
+      this.compileHidden();
+    } else if (this.maxPixelRatio > 1) {
       this.maxPixelRatio = 1;
       this.resize();
     } else return false;
@@ -410,6 +447,8 @@ export class GameRenderer {
 
     this.fireFx?.update(frameDt);
     this.rescueFx?.update(frameDt, s.pos);
+    this.crashFx.update(frameDt, s, h.root);
+    const wrecked = this.crashFx.wrecked(s);
 
     this.rotorAngle += s.omega * frameDt;
     this.tailAngle += s.omega * 5.5 * frameDt;
@@ -441,6 +480,9 @@ export class GameRenderer {
     // The moon is too dim to cast a shadow worth its cost.
     const realShadow = this.shadows && !this.night;
     h.shadowProxy.visible = cockpit && realShadow;
+    if (wrecked) h.exterior.visible = h.rotor.visible = h.rotorDisc.visible = false;
+    // Switched off by brightness: hiding a light would recompile every shader mid-explosion.
+    h.lights.spot.intensity = wrecked ? 0 : LANDING_LIGHT_POWER;
 
     if (cockpit) {
       this.camera.position.set(0, 0, 0);
@@ -449,18 +491,23 @@ export class GameRenderer {
     else {
       // The chase camera stands further back from a bigger helicopter.
       const size = A.rotorRadius / AIRCRAFT.rotorRadius;
-      const back = 17 * size;
-      const desired = this.desired.set(s.pos.x + Math.sin(s.yaw) * back, s.pos.y + 4.5 * size, s.pos.z + Math.cos(s.yaw) * back);
+      // After a crash it draws back from the blast, then circles the burning wreck slowly.
+      const since = wrecked ? this.crashFx.sinceBlast : 0;
+      const away = THREE.MathUtils.smoothstep(since, 0, 2.5);
+      const back = (17 + 7 * away) * size;
+      const at = wrecked ? this.crashFx.focus : s.pos;
+      const bearing = s.yaw + (this.calm.matches ? 0 : Math.max(0, since - 0.6) * 0.09);
+      const desired = this.desired.set(at.x + Math.sin(bearing) * back, at.y + (4.5 + 2 * away) * size, at.z + Math.cos(bearing) * back);
       const ground = this.world.heightAt(desired.x, desired.z) + 2;
       desired.y = Math.max(desired.y, ground);
       if (Number.isNaN(this.chasePos.x)) this.chasePos.copy(desired);
       this.chasePos.lerp(desired, Math.min(1, frameDt * 4));
       this.camera.position.copy(this.chasePos);
       this.shakeFor = Math.max(0, this.shakeFor - frameDt);
-      const jolt = (this.shakeFor / SHAKE) * 0.7;
+      const jolt = (this.shakeFor / this.shakeTime) ** 2 * this.shakeSize;
       this.camera.position.x += Math.sin(this.shakeFor * 90) * jolt;
       this.camera.position.y += Math.cos(this.shakeFor * 110) * jolt;
-      this.camera.lookAt(s.pos.x, s.pos.y + size, s.pos.z);
+      this.camera.lookAt(at.x, at.y + (1 + 1.5 * away) * size, at.z);
       if (look.yaw || look.pitch) this.camera.rotateY(look.yaw), this.camera.rotateX(look.pitch);
     }
 
@@ -471,7 +518,7 @@ export class GameRenderer {
     windTime.value = s.time;
     this.grass.update(s.pos.x, s.pos.z, s.pos.y - gy);
     this.shadow.position.set(s.pos.x, gy + 0.15, s.pos.z);
-    this.shadow.visible = !realShadow && !cockpit && s.pos.y - gy < 60;
+    this.shadow.visible = !realShadow && !cockpit && !wrecked && s.pos.y - gy < 60;
 
     // The column guides from afar but would wash out the helicopter near the target.
     const bd = Math.hypot(s.pos.x - this.beacon.position.x, s.pos.z - this.beacon.position.z);
@@ -490,7 +537,7 @@ export class GameRenderer {
     if (this.towerLight) this.towerLight.visible = s.time % 2 < 1.2;
     // From the pilot's seat the glows would hang in the cabin; the landing light still shines.
     const l = this.heli.lights;
-    l.group.visible = this.mode !== 'cockpit';
+    l.group.visible = this.mode !== 'cockpit' && !this.crashFx.wrecked(s);
     l.beacon.visible = s.time % 1 < 0.15;
     const rw = this.runway, wl = this.worldLights;
     if (!rw || !wl) return;

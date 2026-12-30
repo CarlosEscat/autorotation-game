@@ -23,6 +23,8 @@ const LIGHT_POINTS: Record<AircraftId, { left: P; right: P; tail: P; top: P; nos
 /** How far below the nose line the landing light points. */
 const LANDING_LIGHT_DIP = 0.44; // rad, about 25°
 
+export const LANDING_LIGHT_POWER = 70;
+
 export function buildHeliLights(id: AircraftId): HeliLights {
   const L = LIGHT_POINTS[id];
   const at = ([x, y, z]: P, color: number) => ({ x, y, z, color });
@@ -32,7 +34,7 @@ export function buildHeliLights(id: AircraftId): HeliLights {
   group.add(steady, beacon);
   group.visible = false;
 
-  const spot = new THREE.SpotLight(0xfff1d0, 70, 120, 0.5, 0.6, 1);
+  const spot = new THREE.SpotLight(0xfff1d0, LANDING_LIGHT_POWER, 120, 0.5, 0.6, 1);
   spot.position.set(...L.nose);
   spot.target.position.set(L.nose[0], L.nose[1] - Math.sin(LANDING_LIGHT_DIP) * 10, L.nose[2] - Math.cos(LANDING_LIGHT_DIP) * 10);
   spot.visible = false;

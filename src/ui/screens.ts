@@ -76,6 +76,7 @@ export function configFromSettings(s: Settings): FlightConfig {
     failureDelay: 1e9,
     difficulty: s.difficulty,
     controls: arcade ? 'arcade' : 'direct',
+    crashable: arcade,
     night: s.time === 'night',
   };
 }
@@ -320,16 +321,16 @@ export class Screens {
         <div class="set-row"><div><div class="set-name">Coaching hints</div><div class="set-desc">On-screen cues while you fly</div></div>${toggle('hints', 'Coaching hints')}</div>
       </div>
       <div class="panel main-panel">${SCREWS}
-        <h1 class="title">Auto<br/>rotation</h1>
+        <div class="mm-head"><h1 class="title">Auto<br/>rotation</h1>
         <div class="hazard" aria-hidden="true"></div>
-        <p class="tagline">Grab the stick. People need you.</p>
-        <button class="key main hero" data-a="play"><span class="lamp"></span><span class="legend">Play</span><span class="desc">Rescue as many people as you can.</span></button>
-        <button class="key main" data-a="training"><span class="lamp"></span><span class="legend">Training</span><span class="desc">Guided lessons in four tiers, from first hover to checkride.</span></button>
-        <button class="key main" data-a="free"><span class="lamp"></span><span class="legend">Free flight</span><span class="desc">Choose your helicopter, altitude, speed and wind. Land it your way.</span></button>
-        <button class="key licence-strip" data-a="licence"></button>
+        <p class="tagline">Grab the stick. People need you.</p></div>
+        <div class="mm-keys"><button class="key main hero" data-a="play"><span class="lamp"></span><span class="legend">Play</span><span class="desc">Rescue as many people as you can.</span></button>
+        <button class="key main" data-a="training"><span class="lamp"></span><span class="legend">Training</span><span class="desc">Learn to fly, step by step.</span></button>
+        <button class="key main" data-a="free"><span class="lamp"></span><span class="legend">Free flight</span><span class="desc">Pick a helicopter, fly anywhere.</span></button></div>
+        <div class="mm-more"><button class="key licence-strip" data-a="licence"></button>
         <div class="small-keys"><button class="key small" data-a="scores"><span class="legend">High scores</span></button>
           <button class="key small" data-a="howto"><span class="legend">How to fly</span></button></div>
-        <p class="disclaimer">An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.</p>
+        <p class="disclaimer">An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.</p></div>
       </div>`;
   }
 
@@ -447,7 +448,7 @@ export class Screens {
     this.tutorial.innerHTML = `<div class="panel wide">${SCREWS}
       <header class="sub-head">${backKey()}<h2 class="screen-title">How to fly</h2></header>
       <h3 class="help-title">Play and Arcade</h3>
-      <p class="help-lead">Let go of everything and the helicopter stops and hovers. You cannot crash: hitting something only bumps you away. In <b>Play</b>, hover low inside a ring to pick someone up, carry up to three, and drop them at the helipad for points and more time.</p>
+      <p class="help-lead">Let go of everything and the helicopter stops and hovers. In <b>Play</b>, hover low inside a ring to pick someone up, carry up to three, and drop them at the helipad for points and more time. You cannot crash there: hitting something only bumps you away. In <b>Arcade</b> free flight, flying fast into the ground, the lake, a tree or a building is a crash.</p>
       <div class="cols">
         <table class="keys"><caption>Keyboard</caption>${rows(ARCADE_KEYS)}</table>
         <div class="touch-help"><b>Touch</b><p>Right thumb: stick to fly and turn.<br/>Left thumb: lever to go up or down.<br/>H₂O drops water (heavy helicopter).</p></div>

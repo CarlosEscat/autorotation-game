@@ -32,6 +32,8 @@ export interface FlightConfig {
   difficulty?: Difficulty;
   /** 'arcade' flies the simple hover-when-you-let-go model; 'direct' (the default) works the real controls. */
   controls?: 'direct' | 'arcade';
+  /** Arcade flight only: hitting something fast is a crash, and nothing steers clear of it for the player. */
+  crashable?: boolean;
   /** Where the flight starts; defaults to START. `autorotating` starts already in a power-off glide. */
   start?: StartOverride;
   /** Set false to turn off easy mode's auto-cushion (the slower NR decay stays). */
@@ -72,6 +74,9 @@ export const SNORKEL_MAX_SPEED = 6;
 const BUMP_PUSH = 8;
 const BUMP_LIFT = 6;
 const BUMP_GAP = 1;
+/** Crashable arcade flight: the fastest it may touch an obstacle, or the ground or water, and get away with it (m/s). */
+const SAFE_BUMP = 8;
+const SAFE_TOUCH = 12;
 
 export const START = { x: 0, z: 1100, yaw: 0 };
 
@@ -108,6 +113,8 @@ export class FlightSession {
   touchdown: TouchdownReport | null = null;
   crashed = false;
   crashReason: string | null = null;
+  /** How it was moving at the moment of the crash, before it is put on the ground: height and vertical and total speed. */
+  impact: { y: number; vy: number; speed: number } | null = null;
   result: FlightResult | null = null;
   events: FlightEvent[] = [];
   /** Continuous time spent below 0.2 g at speed (mast-bumping risk). */
@@ -130,6 +137,8 @@ export class FlightSession {
   private motion = newArcadeMotion();
   private surroundings: ArcadeSurroundings;
   private lastBump = -Infinity;
+  /** Arcade flight: as low as it goes, on the ground or just over the water. */
+  private low = false;
 
   constructor(
     readonly world: World,
@@ -266,14 +275,32 @@ export class FlightSession {
     else this.landed = false;
   }
 
-  /** Arcade flight: no engine trouble and no crashes. Obstacles shove the helicopter away, and it may land anywhere dry. */
+  /**
+   * Arcade flight: no engine trouble. Obstacles shove the helicopter away, and it may land anywhere dry.
+   * Only a `crashable` flight can end in a crash, by hitting something fast.
+   */
   private stepArcadeFlight(c: ControlInputs, dt: number) {
     const s = this.state;
     const m = this.motion;
     const input = { forward: clamp(-c.cyclicPitch, -1, 1), turn: clamp(c.cyclicRoll + c.pedal, -1, 1), climb: clamp(c.climb ?? 0, -1, 1) };
-    stepArcade(s, m, input, ARCADE_TUNING[this.config.aircraft ?? 'light'], this.surroundings, dt);
+    const wasLow = this.low;
+    this.low = stepArcade(s, m, input, ARCADE_TUNING[this.config.aircraft ?? 'light'], this.surroundings, dt, !this.config.crashable);
 
     const strike = checkObstacleStrike(s, this.world);
+    if (this.config.crashable) {
+      // Its own speed only: the shove of an earlier bump, or climbing out of a tree, never makes a crash.
+      if (strike && Math.hypot(m.speed, Math.min(0, m.climbRate)) > SAFE_BUMP) return this.onStrike(strike);
+      const water = this.surroundings.isWater(s.pos.x, s.pos.z);
+      // Speeding up low over the water is fine; coming down on it fast is not.
+      if (this.low && Math.abs(m.speed) > SAFE_TOUCH && !(water && wasLow)) {
+        this.crash(`Flew into the ${water ? 'water' : 'ground'} at ${Math.round(Math.abs(m.speed) * MS_TO_KT)} kt`);
+        // The impact takes most of the speed, so the wreck stays near its explosion.
+        const left = water ? 0.12 : 0.35;
+        s.vel.x *= left;
+        s.vel.z *= left;
+        return;
+      }
+    }
     if (strike) {
       // Away from its middle, and up, for as long as they touch: in a thicket, up is always a way out.
       const dx = s.pos.x - strike.obstacle.x, dz = s.pos.z - strike.obstacle.z;
@@ -387,6 +414,9 @@ export class FlightSession {
     const text = describeStrike(strike);
     this.events.push({ type: 'strike', text });
     this.crash(text);
+    // Whatever it hit stops it: the wreck drops there instead of sliding on through.
+    this.state.vel.x *= 0.15;
+    this.state.vel.z *= 0.15;
   }
 
   private crash(reason: string) {
@@ -415,6 +445,8 @@ export class FlightSession {
   }
 
   private toGround() {
+    const v = this.state.vel;
+    if (this.crashed) this.impact = { y: this.state.pos.y, vy: v.y, speed: Math.hypot(v.x, v.y, v.z) };
     this.phase = 'ground';
     this.groundTime = 0;
     const s = this.state;

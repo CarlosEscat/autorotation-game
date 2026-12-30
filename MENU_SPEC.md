@@ -92,8 +92,9 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - Contents, top to bottom: title, hazard stripe, tagline ("Grab the stick. People need you."), **Play** key, **Training** key, **Free flight** key, **High scores** and **How to fly** keys (small, no lamp, side by side), disclaimer line ("An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.").
 - Main keys are 104px high. Legend plus one-line description:
   - Play: "Rescue as many people as you can."
-  - Training: "Guided lessons in four tiers, from first hover to checkride."
-  - Free flight: "Choose your helicopter, altitude, speed and wind. Land it your way."
+  - Training: "Learn to fly, step by step."
+  - Free flight: "Pick a helicopter, fly anywhere."
+- **Phones**: every key is visible without scrolling. Upright, the title takes one line and the keys are shorter. Sideways, the title, licence and small keys stand left and the three main keys right.
 - **Hero rule**: Play is always the hero key, with the green border and lit green lamp. The other keys stay plain with an unlit lamp.
 - Top right: two 48px keys, **Sound** (lamp green when sound is on, speaker icon with a cross when muted) and **Settings** (lamp cyan while the popover is open).
 - Removed on purpose: the "Best score / attempts" line. Do not show it on this screen.

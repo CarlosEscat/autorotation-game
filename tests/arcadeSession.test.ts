@@ -70,6 +70,62 @@ describe('arcade flights', () => {
   });
 });
 
+describe('crashable arcade flights', () => {
+  const forest = world.obstacles.find((o) => o.kind === 'tree' && world.obstaclesNear(o.x, o.z, 45).length === 1)!;
+  const flight = (cfg: Partial<FlightConfig>) => arcade({ crashable: true, start: MEADOW, ...cfg });
+
+  it('crash when flown fast into a tree, which a guarded flight climbs over', () => {
+    const start = { x: forest.x, z: forest.z + 45, yaw: 0 };
+    const f = flight({ start }), guarded = arcade({ start });
+    f.state.pos.y = guarded.state.pos.y = forest.base + forest.height * 0.6; // level with its crown, clear of the slope
+    expect(hold(f, { cyclicPitch: -1 }, 5)).toContain('crash');
+    expect(f.crashReason).toMatch(/tree/);
+    hold(guarded, { cyclicPitch: -1 }, 5);
+    expect(guarded.crashed).toBe(false);
+  });
+
+  it('crash when dived into the ground with the stick held forward', () => {
+    const f = flight({});
+    hold(f, { cyclicPitch: -1 }, 2);
+    hold(f, { cyclicPitch: -1, climb: -1 }, 8);
+    expect(f.crashReason).toMatch(/^Flew into the ground at \d+ kt$/);
+    hold(f, {}, 6);
+    expect(f.result?.outcome).toBe('crash');
+  });
+
+  it('crash into the lake at speed', () => {
+    const f = flight({ start: { x: LAKE.x, z: LAKE.z + 100, yaw: 0 }, altitudeFt: 40 });
+    hold(f, { cyclicPitch: -1, climb: -1 }, 8);
+    expect(f.crashReason).toMatch(/water/);
+  });
+
+  it('still land safely from full speed when the stick is let go', () => {
+    const f = flight({});
+    hold(f, { cyclicPitch: -1 }, 2);
+    hold(f, { climb: -1 }, 20);
+    expect(f.onSkids).toBe(true);
+    expect(f.crashed).toBe(false);
+  });
+
+  it('only bump when they touch something slowly', () => {
+    const f = flight({ start: { x: forest.x, z: forest.z - 6.8, yaw: 0 }, altitudeFt: 6 });
+    expect(hold(f, { climb: 1 }, 2)).toContain('bump');
+    expect(f.crashed).toBe(false);
+  });
+
+  it('may push forward on the ground, or low over the lake, without blowing up', () => {
+    const f = flight({});
+    hold(f, { climb: -1 }, 20);
+    hold(f, { cyclicPitch: -1 }, 3);
+    expect(f.crashed).toBe(false);
+    expect(f.state.groundSpeed).toBeLessThan(7);
+    const g = flight({ start: { x: LAKE.x, z: LAKE.z + 60, yaw: 0 } });
+    hold(g, { climb: -1 }, 25);
+    hold(g, { cyclicPitch: -1 }, 2);
+    expect(g.crashed).toBe(false);
+  });
+});
+
 describe('arcade bumps', () => {
   const tree = world.obstacles.find((o) => o.kind === 'tree' && world.obstaclesNear(o.x, o.z, 45).length === 1)!;
 

@@ -65,6 +65,8 @@ const AVOID_ABOVE = 3; // m/s; slower than this the player may set it down anywh
 const GROUND_ROOM = 4; // m
 const OBSTACLE_ROOM = 3; // m
 const AVOID_CLIMB = 22; // m/s
+/** Without the guard, skids drag on the ground: sliding along it is no faster than this, m/s. */
+const SLIDE = 6;
 
 export const newArcadeMotion = (): ArcadeMotion => ({ speed: 0, climbRate: 0, turnRate: 0, pushX: 0, pushZ: 0 });
 
@@ -87,16 +89,23 @@ function clearHeight(s: HelicopterState, m: ArcadeMotion, w: ArcadeSurroundings)
   return need;
 }
 
-/** Advance the helicopter by one fixed step. Mutates `s` and `m`. */
-export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, t: ArcadeTuning, w: ArcadeSurroundings, dt: number): void {
+/**
+ * Advance the helicopter by one fixed step. Mutates `s` and `m`; returns whether it is down on the ground (or as low
+ * as it goes over water). `guarded` flight climbs over whatever lies ahead and always slows down to land; without it,
+ * a player who keeps pushing the stick flies into things.
+ */
+export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, t: ArcadeTuning, w: ArcadeSurroundings, dt: number, guarded = true): boolean {
   const skid = s.aircraft.skidHeight;
   const floorAt = (x: number, z: number) => w.surface(x, z) + (w.isWater(x, z) ? WATER_GAP : 0);
   const height = s.pos.y - skid - floorAt(s.pos.x, s.pos.z);
   const lowering = i.climb < 0;
+  // It lands itself gently, unless an unguarded player keeps pushing forward: that is a dive.
+  const landing = lowering && (guarded || Math.abs(i.forward) < 0.5);
 
   // Along the nose. Holding down near the ground slows it to a stop, so it lands instead of skimming.
   let want = i.forward * (i.forward > 0 ? t.top : t.back);
-  if (lowering && height < 15) want = clamp(want, -0.7 * height, 0.7 * height);
+  if (landing && height < 15) want = clamp(want, -0.7 * height, 0.7 * height);
+  if (!guarded && height < 0.01 && !w.isWater(s.pos.x, s.pos.z)) want = clamp(want, -SLIDE, SLIDE);
   const slowing = Math.abs(want) < Math.abs(m.speed) || want * m.speed < 0;
   m.speed = toward(m.speed, want, (slowing ? t.brake : t.accel) * dt);
   const fast = clamp(Math.abs(m.speed) / t.top, 0, 1);
@@ -104,8 +113,8 @@ export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, 
   s.yaw = wrapAngle(s.yaw - m.turnRate * dt);
 
   // Up and down: a slower descent close to the ground, a gentle stop at the ceiling.
-  let climb = lowering ? Math.max(i.climb * t.descend, -(0.8 + 0.6 * Math.max(0, height))) : i.climb * t.climb;
-  if (Math.abs(m.speed) > AVOID_ABOVE) {
+  let climb = landing ? Math.max(i.climb * t.descend, -(0.8 + 0.6 * Math.max(0, height))) : i.climb * (lowering ? t.descend : t.climb);
+  if (guarded && Math.abs(m.speed) > AVOID_ABOVE) {
     const short = clearHeight(s, m, w) + skid - s.pos.y;
     if (short > 0) climb = Math.max(climb, Math.min(AVOID_CLIMB, 2 * short));
   }
@@ -126,7 +135,8 @@ export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, 
   }
   let y = Math.min(CEILING, s.pos.y + s.vel.y * dt);
   const floor = floorAt(x, z) + skid;
-  if (y <= floor) {
+  const down = y <= floor;
+  if (down) {
     y = floor;
     m.climbRate = Math.max(0, m.climbRate);
     s.vel.y = m.climbRate;
@@ -145,4 +155,5 @@ export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, 
   s.collective = 0.5;
   s.time += dt;
   updateDerived(s, { wind: v3(), groundHeight: w.surface });
+  return down;
 }

@@ -137,6 +137,53 @@ export class AudioEngine {
     this.notes([523, 659, 784, 1047, 784, 1047, 1319], 0.12, 0.17);
   }
 
+  /** An explosion: a sharp crack, a deep boom and a long rumble, then debris coming down. In water it is duller. */
+  explosion(size: number, water = false) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = 0.5 + 0.7 * size;
+    // Keeps the crack, boom and rumble from clipping when they add up.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    out.connect(limiter).connect(this.master);
+
+    const len = 1.2 + 2.6 * size;
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // Clatter: short ticks in the noise after the blast, fewer and fainter as the pieces settle.
+    const ticks = water ? 0 : Math.round(16 * size);
+    for (let n = 0; n < ticks; n++) {
+      const at = Math.floor((0.7 + Math.random() * (len - 1)) * ctx.sampleRate), loud = 5 * Math.random() * (1 - at / d.length);
+      for (let i = 0; i < 500 && at + i < d.length; i++) d[at + i] += loud * Math.sin(i * (0.16 + n * 0.012)) * Math.exp(-i / 110);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(water ? 1400 : 6000, t);
+    filter.frequency.exponentialRampToValueAtTime(420, t + 0.35);
+    filter.frequency.exponentialRampToValueAtTime(110, t + len);
+    const body = ctx.createGain();
+    body.gain.setValueAtTime(1.2, t);
+    body.gain.exponentialRampToValueAtTime(0.5, t + 0.25);
+    body.gain.exponentialRampToValueAtTime(0.001, t + len);
+    noise.connect(filter).connect(body).connect(out);
+    noise.start(t);
+
+    const boom = ctx.createOscillator(), boomGain = ctx.createGain();
+    boom.frequency.setValueAtTime(120, t);
+    boom.frequency.exponentialRampToValueAtTime(30, t + 0.6);
+    boomGain.gain.setValueAtTime(1.3, t);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, t + 0.6 + 0.8 * size);
+    boom.connect(boomGain).connect(out);
+    boom.start(t);
+    boom.stop(t + 0.7 + 0.8 * size);
+  }
+
   impact(severity: number) {
     if (!this.ctx) return;
     const ctx = this.ctx;

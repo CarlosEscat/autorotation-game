@@ -22,6 +22,8 @@ import { FlightConfig, FlightSession } from './session';
 
 /** Behind the menus and while paused the scene barely moves: draw it at 20 fps to spare the battery. */
 const IDLE_FRAME = 1 / 20;
+/** How long a crash is watched before the result of a level covers it, s. */
+const CRASH_WATCH = 3.4;
 /**
  * Flying below about 28 fps for this long drops one step of graphics quality. The line sits under
  * 30 fps on purpose: phones in a power-saving mode cap the frame rate there without struggling.
@@ -131,7 +133,7 @@ function flyAroundCue(arcade: boolean, water: boolean, parked: boolean, mode: Mo
   const drop = `Hold ${touch ? 'H₂O' : 'Space'} to drop water; hover low over the lake to refill the tank.`;
   if (!arcade) return water ? `The engines will not fail. ${drop}` : 'The engine will not fail. Explore, land anywhere and take off again.';
   const fly = touch ? 'Right stick flies, left lever goes up and down.' : 'Fly with ↑ ↓ ← →, go up and down with W and S.';
-  return `${fly} Let go to hover. ${water ? drop : 'Land anywhere.'}`;
+  return `${fly} Let go to hover. ${water ? drop : 'Land anywhere, but hit nothing at speed.'}`;
 }
 
 export class Game {
@@ -172,6 +174,7 @@ export class Game {
   constructor(root: HTMLElement) {
     this.renderer = new GameRenderer(root, this.world);
     attachLook(this.renderer.renderer.domElement, this.input);
+    this.renderer.onBlast = (size, water) => this.audio.explosion(size, water);
     this.hud = new Hud(root);
     this.rescueHud = new RescueHud(root);
     this.touch = new TouchControls(root, this.input);
@@ -235,6 +238,8 @@ export class Game {
       this.renderer.setTarget(this.world.areas[next]);
     });
     i.on('camera', () => {
+      // A wreck has no cockpit to look out of.
+      if (this.session?.crashed) return;
       if (this.state === 'flying' || this.state === 'results') this.renderer.setMode(this.renderer.mode === 'cockpit' ? 'chase' : 'cockpit');
     });
     i.on('pause', () => (this.state === 'flying' ? this.pause() : this.state === 'paused' ? this.resume() : undefined));
@@ -389,6 +394,7 @@ export class Game {
     this.touch.setVisible(this.input.mode === 'touch');
     document.body.classList.toggle('touch', this.input.mode === 'touch');
     document.body.classList.add('flying');
+    document.body.classList.remove('crashed');
     document.body.classList.toggle('has-water', this.session.waterLevel !== null);
     this.state = 'flying';
     this.lowGTimer = 0;
@@ -464,7 +470,8 @@ export class Game {
   }
 
   private frame(now: number) {
-    const dt = Math.min(0.1, (now - (this.lastFrame || now)) / 1000);
+    // Never negative: resuming sets lastFrame from a clock that can be ahead of the next frame's.
+    const dt = Math.min(0.1, Math.max(0, (now - (this.lastFrame || now)) / 1000));
     this.lastFrame = now;
     const session = this.session!;
 
@@ -480,7 +487,7 @@ export class Game {
         if (l && l.endIn === null) {
           l.status = l.objective.update(this.levelContext(), this.stepper.dt);
           // Keep flying briefly so the player sees the moment, then show the result.
-          if (l.status.state !== 'running') l.endIn = l.status.state === 'passed' && !session.result ? 1.2 : 1.6;
+          if (l.status.state !== 'running') l.endIn = l.status.state === 'passed' && !session.result ? 1.2 : session.crashed ? CRASH_WATCH : 1.6;
         }
       }
       this.handleEvents(session);
@@ -524,7 +531,8 @@ export class Game {
         { state: s, engineOut, target, guidance, windKt: session.config.windKt, windFromDeg: session.config.windFromDeg, hint: null, lowG: this.lowGTimer > 0, water: this.waterFrame(session) },
         dt,
       );
-      this.audio.update(s.rpmPct, engineOut && s.rpmPct < RPM.lowWarn && session.phase === 'autorotation', now / 1000, s.aircraft.soundPitch);
+      // The rotor falls silent with the wreck.
+      this.audio.update(session.crashed ? 0 : s.rpmPct, engineOut && s.rpmPct < RPM.lowWarn && session.phase === 'autorotation', now / 1000, s.aircraft.soundPitch);
     }
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -615,7 +623,9 @@ export class Game {
           break;
         case 'crash':
           this.hud.flash('CRASH', 'danger', 2);
-          this.audio.impact(1);
+          document.body.classList.add('crashed');
+          this.audio.impact(0.6);
+          this.renderer.crash(session.state, session.impact!, session.wind);
           break;
         case 'stopped':
           if (this.free) this.finishFreeFlight(session);

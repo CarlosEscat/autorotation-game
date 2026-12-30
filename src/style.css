@@ -101,6 +101,9 @@ html, body {
 }
 
 /* ---------- Arcade flight and Rescue run ---------- */
+/* After a crash the instruments make way for the view; the word stands clear of the wreck. */
+body.crashed :is(.hud-left, .hud-right, .hud-top, .hud-center, .warnings, .hint, .tc-collective, .tc-pedals, .tc-stick, .tc-water, [data-action='cycleTarget'], [data-action='camera']) { display: none; }
+body.crashed .banner { top: 16%; }
 body.arcade :is(.gauge.rpm, .gauge.coll, .hud-center, .hdg, .readout[data-box='vsi'], .rotate-hint) { display: none; }
 
 .rescue-hud { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; gap: 8px; padding-top: calc(12px + var(--safe-t)); pointer-events: none; text-shadow: 0 1px 2px #000; }
@@ -554,4 +557,54 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .rr-score { font-size: 48px; }
   .rr-best { margin: 2px 0 8px; }
   .rescue-result .key.main { min-height: 56px; margin-bottom: 0; }
+}
+
+/* Main menu on phones: every key in view without scrolling, whichever way up. */
+@media (max-width: 640px), (max-height: 640px) {
+  .corner-keys { top: calc(12px + var(--safe-t)); right: calc(16px + var(--safe-r)); }
+  .settings-pop { top: calc(72px + var(--safe-t)); right: calc(16px + var(--safe-r)); }
+  .main-panel { padding: 16px 18px; }
+  .main-panel .hazard { margin: 8px 0; }
+  .main-panel .tagline { margin-bottom: 10px; font-size: 14px; }
+  .main-panel .key.main { min-height: 66px; gap: 3px; padding: 18px 16px 8px; margin-bottom: 9px; }
+  .main-panel .key.main .legend { font-size: 18px; }
+  .main-panel .key.main .desc { font-size: 13px; }
+  .main-panel .licence-strip { gap: 6px; padding: 9px 14px; margin-bottom: 9px; }
+  .main-panel .small-keys { flex-wrap: nowrap; }
+  .main-panel .key.small { flex: 1; padding: 8px 4px; font-size: 13px; letter-spacing: 0.04em; }
+  .main-panel .disclaimer { margin-top: 9px; font-size: 11px; line-height: 1.35; }
+}
+@media (max-width: 559px) {
+  .screen.menu { padding: calc(68px + var(--safe-t)) calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) calc(12px + var(--safe-l)); }
+  .main-panel .title { font-size: min(34px, 9vw); }
+  .main-panel .title br { display: none; }
+}
+@media (max-height: 640px) and (min-width: 560px) {
+  .screen.menu { align-items: center; padding: calc(10px + var(--safe-t)) calc(136px + var(--safe-r)) calc(10px + var(--safe-b)) calc(14px + var(--safe-l)); }
+  .main-panel { display: grid; grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 16px; width: min(680px, 100%); }
+  .mm-head { grid-area: 1 / 1; }
+  .mm-more { grid-area: 2 / 1; }
+  .mm-keys { grid-area: 1 / 2 / 3 / 2; display: flex; flex-direction: column; gap: 9px; }
+  .main-panel .key.main { flex: 1; justify-content: center; margin: 0; }
+  .main-panel .title { font-size: 32px; }
+}
+/* Small phones held sideways: the sound and settings keys stack, which gives the panel their width. */
+@media (max-height: 640px) and (min-width: 560px) and (max-width: 760px), (max-height: 350px) and (min-width: 560px) {
+  .corner-keys { flex-direction: column; }
+  .screen.menu { padding-right: calc(78px + var(--safe-r)); }
+  .settings-pop { top: calc(12px + var(--safe-t)); right: calc(78px + var(--safe-r)); max-height: calc(100% - 24px); }
+}
+@media (max-height: 350px) and (min-width: 560px) {
+  .main-panel { padding: 12px 14px; }
+  .main-panel .title { font-size: 28px; }
+  .main-panel .tagline { display: none; }
+  .main-panel .key.main { min-height: 58px; }
+  .main-panel .meter { width: 40px; }
+  .main-panel .key.small { font-size: 12px; letter-spacing: 0; }
+  .main-panel .lic-rank { font-size: 11px; letter-spacing: 0.06em; }
+}
+@media (max-height: 310px) and (min-width: 560px) {
+  .main-panel .key.main .desc { display: none; }
+  .mm-keys { align-self: start; }
+  .main-panel .key.main { min-height: 72px; }
 }

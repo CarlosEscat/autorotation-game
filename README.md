@@ -79,7 +79,7 @@ Cyclic pitch is an *attitude command*: holding a key changes the pitch attitude,
 
 Coaching hints (on by default, toggle in the menu) suggest the next action in context. They never move the controls.
 
-**Difficulty:** in Free flight, *Arcade* (the default) flies the simple controls above, from a still hover with no wind, and cannot crash. *Realistic* flies the full model with the chosen speed and wind. Training always uses the full model; all its lessons except the checkride add assists: slower rotor RPM decay, a landing assist below about 65 ft (limits the sink rate, bleeds off ground speed, levels the skids) and touchdown limits 2.5× wider.
+**Difficulty:** in Free flight, *Arcade* (the default) flies the simple controls above, from a still hover with no wind. A gentle touch only bumps you away, but hitting an obstacle, the ground or the lake at speed is a crash; let go of the stick while descending and it slows down and lands by itself. *Realistic* flies the full model with the chosen speed and wind. Training always uses the full model; all its lessons except the checkride add assists: slower rotor RPM decay, a landing assist below about 65 ft (limits the sink rate, bleeds off ground speed, levels the skids) and touchdown limits 2.5× wider.
 
 **Night:** Free flight can be flown by day or on a moonlit night (*Time of day*). At night the runway, the Lake Helipad and the houses are lit, both helicopters carry position lights, a flashing beacon and a landing light that lights the ground ahead, and the time counts as night hours in the logbook. Night changes only what you see; lessons are always flown by day.
 
@@ -99,6 +99,8 @@ Levels and tiers are data in `src/game/levels.ts`: `TIERS` lists the menu sectio
 ## Fly around
 
 **Fly around** in the menu is free flight with the menu's altitude, airspeed and wind: the engine never fails and there is no score. Land anywhere gently and you rest on the skids; raise the collective to take off again. A crash ends the flight with **Restart** or **Exit to menu**.
+
+**Crashes** (Free flight and Training, never **Play**) blow the helicopter up: a fireball, the tail boom, blades and shards thrown clear, then a burning wreck with a smoke column. A break-up in the air falls burning and explodes again on the ground; the lake swallows the wreck in a column of spray. With reduced motion set on the device there is no flash, slow motion, camera shake or circling (`src/render/crashFx.ts`).
 
 ## Architecture
 
