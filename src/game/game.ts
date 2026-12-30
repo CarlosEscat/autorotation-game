@@ -127,13 +127,14 @@ function save(s: Saved) {
 
 /** Top-level glue: state machine, main loop, and wiring between modules. */
 /** What a Free flight opens with: how to fly, and what the helicopter can do. */
-function flyAroundCue(arcade: boolean, water: boolean, parked: boolean, mode: Mode): string {
+function flyAroundCue(arcade: boolean, water: boolean, tricks: boolean, parked: boolean, mode: Mode): string {
   const touch = mode === 'touch';
   if (parked) return `${touch ? 'Slide the left lever up' : 'Hold W'} to take off.${arcade ? ` ${touch ? 'The right stick flies' : 'Fly with ↑ ↓ ← →'}; let go to hover.` : ' The engine will not fail.'}`;
   const drop = `Hold ${touch ? 'H₂O' : 'Space'} to drop water; hover low over the lake to refill the tank.`;
+  if (tricks && !arcade) return `This one can go upside down. Hold ${touch ? 'the stick' : '← or →'}${touch ? ' to a side' : ''} to roll. To loop, get fast and high, then hold ${touch ? 'the stick back' : '↓'}.`;
   if (!arcade) return water ? `The engines will not fail. ${drop}` : 'The engine will not fail. Explore, land anywhere and take off again.';
   const fly = touch ? 'Right stick flies, left lever goes up and down.' : 'Fly with ↑ ↓ ← →, go up and down with W and S.';
-  return `${fly} Let go to hover. ${water ? drop : 'Land anywhere, but hit nothing at speed.'}`;
+  return `${fly} Let go to hover. ${tricks ? (touch ? 'The LOOP, ⟲ and ⟳ buttons do tricks: loop with room below you.' : 'Q and E barrel roll, F loops: loop with room below you.') : water ? drop : 'Land anywhere, but hit nothing at speed.'}`;
 }
 
 export class Game {
@@ -257,6 +258,11 @@ export class Game {
       else this.restart();
     });
     i.on('mute', () => this.toggleMute());
+    for (const kind of ['rollLeft', 'rollRight', 'loop'] as const) {
+      i.on(kind, () => {
+        if (this.state === 'flying' && this.session!.startTrick(kind)) this.hud.flash(kind === 'loop' ? 'LOOP' : 'BARREL ROLL', 'info', 1.2);
+      });
+    }
   }
 
   private toggleMute() {
@@ -396,6 +402,7 @@ export class Game {
     document.body.classList.add('flying');
     document.body.classList.remove('crashed');
     document.body.classList.toggle('has-water', this.session.waterLevel !== null);
+    document.body.classList.toggle('has-tricks', this.session.aircraft.rollRateMax > 0);
     this.state = 'flying';
     this.lowGTimer = 0;
     this.slowFor = 0;
@@ -524,7 +531,7 @@ export class Game {
         l && this.state === 'flying'
           ? { title: `${l.def.label} · ${l.def.title}${countdown(l.status.timeLeft)}`, text: l.status.text, progress: l.status.progress }
           : this.free && this.saved.settings.hints && this.state === 'flying' && s.time < 8
-            ? { title: 'Fly around', text: flyAroundCue(session.arcade, session.waterLevel !== null, fromAirport(this.saved.settings), this.input.mode), progress: null }
+            ? { title: 'Fly around', text: flyAroundCue(session.arcade, session.waterLevel !== null, session.aircraft.rollRateMax > 0, fromAirport(this.saved.settings), this.input.mode), progress: null }
             : null;
       this.hud.setLesson(lesson);
       this.hud.update(

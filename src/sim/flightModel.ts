@@ -6,7 +6,9 @@ import {
   add,
   bodyAxes,
   clamp,
+  DEG,
   dot,
+  eulerOf,
   hlen,
   len,
   scale,
@@ -141,23 +143,60 @@ export function stepFlight(s: HelicopterState, c: ControlInputs, env: FlightEnvi
   // Cyclic tilts the disk; the fuselage follows. Authority fades with NR,
   // since a slow rotor produces less control moment.
   const authority = clamp((s.omega / A.rotorOmega0) ** 2, 0.15, 1.2);
-  s.pitchCmd = clamp(s.pitchCmd + c.cyclicPitch * A.pitchRateMax * dt, A.pitchLimitDown, A.pitchLimitUp);
-  const rollCmd = clamp(c.cyclicRoll, -1, 1) * A.rollMax;
-  const k = Math.min(1, (dt / A.attitudeLag) * authority);
-  s.pitch += (s.pitchCmd - s.pitch) * k;
-  s.roll += (rollCmd - s.roll) * k;
-
-  // Yaw: pedals + tail-fin weathervaning toward the relative wind + the
-  // nose-left kick when engine torque disappears.
-  const airH = Math.hypot(vAir.x, vAir.z);
-  const airHeading = Math.atan2(-vAir.x, -vAir.z);
-  const slip = wrapAngle(airHeading - s.yaw);
-  const vane = A.weathervaneGain * slip * smoothstep(5, 20, airH);
   s.yawKick *= Math.exp(-dt / 0.8);
-  s.yaw = wrapAngle(s.yaw + (-c.pedal * A.yawPedalRate + vane + s.yawKick) * dt);
+  if (A.rollRateMax > 0) stepFreeAttitude(s, c, axes, vAir, authority, dt);
+  else {
+    s.pitchCmd = clamp(s.pitchCmd + c.cyclicPitch * A.pitchRateMax * dt, A.pitchLimitDown, A.pitchLimitUp);
+    const rollCmd = clamp(c.cyclicRoll, -1, 1) * A.rollMax;
+    const k = Math.min(1, (dt / A.attitudeLag) * authority);
+    s.pitch += (s.pitchCmd - s.pitch) * k;
+    s.roll += (rollCmd - s.roll) * k;
+
+    // Yaw: pedals + tail-fin weathervaning toward the relative wind + the
+    // nose-left kick when engine torque disappears.
+    const airH = Math.hypot(vAir.x, vAir.z);
+    const airHeading = Math.atan2(-vAir.x, -vAir.z);
+    const slip = wrapAngle(airHeading - s.yaw);
+    const vane = A.weathervaneGain * slip * smoothstep(5, 20, airH);
+    s.yaw = wrapAngle(s.yaw + (-c.pedal * A.yawPedalRate + vane + s.yawKick) * dt);
+  }
 
   s.time += dt;
   updateDerived(s, env, rotor);
+}
+
+/** Within these the stick, let go, brings a type with free attitude back to level; beyond them it stays as it is. */
+const EASY_BANK = 60 * DEG;
+const EASY_PITCH = 50 * DEG;
+
+/**
+ * Attitude of a type that can roll and loop. The stick sets how fast the body turns about its own axes, and the
+ * angles are read back from the turned axes, so nothing special happens straight up or upside down.
+ */
+function stepFreeAttitude(s: HelicopterState, c: ControlInputs, { forward, up, right }: BodyAxes, vAir: Vec3, authority: number, dt: number): void {
+  const A = s.aircraft;
+  const nearLevel = Math.abs(s.pitch) < EASY_PITCH && Math.abs(s.roll) < EASY_BANK;
+  let pitchRate = clamp(c.cyclicPitch, -1, 1) * A.pitchRateMax;
+  let rollRate = clamp(c.cyclicRoll, -1, 1) * A.rollRateMax;
+  if (nearLevel && Math.abs(c.cyclicRoll) < 0.02) rollRate = clamp(-1.2 * s.roll, -40 * DEG, 40 * DEG);
+  // Hands off, the nose stays where it was left, in a turn too.
+  if (nearLevel && Math.abs(c.cyclicPitch) < 0.02) pitchRate = clamp((3 * (s.pitchCmd - s.pitch)) / Math.cos(s.roll), -A.pitchRateMax, A.pitchRateMax);
+  const k = Math.min(1, dt / A.attitudeLag);
+  s.pitchRate += (pitchRate * authority - s.pitchRate) * k;
+  s.rollRate += (rollRate * authority - s.rollRate) * k;
+
+  // The tail fin turns the nose into the wind, about the body's own upright axis.
+  const ahead = dot(vAir, forward), across = dot(vAir, right);
+  const vane = -A.weathervaneGain * Math.atan2(across, ahead) * smoothstep(5, 20, Math.hypot(ahead, across));
+  const yawRate = -c.pedal * A.yawPedalRate + vane + s.yawKick;
+
+  const p = s.pitchRate * dt, r = s.rollRate * dt, y = yawRate * dt;
+  Object.assign(s, eulerOf({
+    forward: add(add(forward, scale(up, p)), scale(right, -y)),
+    up: add(add(up, scale(forward, -p)), scale(right, r)),
+    right: add(add(right, scale(up, -r)), scale(forward, y)),
+  }));
+  if (!nearLevel || Math.abs(c.cyclicPitch) >= 0.02) s.pitchCmd = s.pitch;
 }
 
 export function updateDerived(s: HelicopterState, env: FlightEnvironment, rotor?: RotorResult): void {

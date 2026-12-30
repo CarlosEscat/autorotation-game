@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIRCRAFT, AIRCRAFT_TYPES, AircraftId, AircraftSpec } from '../sim/aircraft';
 import { ControlInputs, HelicopterState } from '../sim/state';
+import { wrapAngle } from '../sim/vec';
 import { LandingArea, World } from '../world/world';
 import { HelicopterModel, buildHelicopter } from './helicopterModel';
 import { WaterSpray } from './waterSpray';
@@ -86,6 +87,8 @@ export class GameRenderer {
   private lightDir = SUN_DIR;
   private shadow: THREE.Mesh;
   private chasePos = new THREE.Vector3();
+  /** The heading the chase camera stands behind, rad. */
+  private chaseYaw = 0;
   // Scratch vectors, reused every frame so the render loop allocates nothing.
   private outlet = new THREE.Vector3();
   private velocity = new THREE.Vector3();
@@ -500,11 +503,15 @@ export class GameRenderer {
       const away = THREE.MathUtils.smoothstep(since, 0, 2.5);
       const back = (17 + 7 * away) * size;
       const at = wrecked ? this.crashFx.focus : s.pos;
-      const bearing = s.yaw + (this.calm.matches ? 0 : Math.max(0, since - 0.6) * 0.09);
+      const fresh = Number.isNaN(this.chasePos.x);
+      if (!A.rollRateMax || fresh) this.chaseYaw = s.yaw;
+      // Over the top of a loop the heading flips: wait there until it is the right way up, then follow round.
+      else if (Math.cos(s.pitch) * Math.cos(s.roll) > 0.4) this.chaseYaw += wrapAngle(s.yaw - this.chaseYaw) * Math.min(1, frameDt * 6);
+      const bearing = this.chaseYaw + (this.calm.matches ? 0 : Math.max(0, since - 0.6) * 0.09);
       const desired = this.desired.set(at.x + Math.sin(bearing) * back, at.y + (4.5 + 2 * away) * size, at.z + Math.cos(bearing) * back);
       const ground = this.world.heightAt(desired.x, desired.z) + 2;
       desired.y = Math.max(desired.y, ground);
-      if (Number.isNaN(this.chasePos.x)) this.chasePos.copy(desired);
+      if (fresh) this.chasePos.copy(desired);
       this.chasePos.lerp(desired, Math.min(1, frameDt * 4));
       // Trailing behind shows speed, but a very fast helicopter must not shrink into the distance.
       const lag = this.chasePos.distanceTo(desired), most = back * 1.2;

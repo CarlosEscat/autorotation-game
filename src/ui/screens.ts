@@ -27,7 +27,7 @@ export const ALTITUDES = [
 ];
 export const AIRSPEEDS = [60, 75, 90];
 /** The faster helicopters start faster: the same three keys, with these speeds. */
-const START_AIRSPEEDS: Record<AircraftId, number[]> = { light: AIRSPEEDS, heavy: [90, 120, 150], fast: [120, 160, 200] };
+const START_AIRSPEEDS: Record<AircraftId, number[]> = { light: AIRSPEEDS, heavy: [90, 120, 150], fast: [120, 160, 200], stunt: [80, 100, 120] };
 /** Start airspeed for the chosen helicopter. */
 export const startAirspeed = (s: Settings) => START_AIRSPEEDS[s.aircraft][Math.max(0, AIRSPEEDS.indexOf(s.airspeedKt))];
 export const WIND_PRESETS: Record<Settings['wind'], { kt: number; from: number; label: string }> = {
@@ -451,7 +451,7 @@ export class Screens {
       <p class="help-lead">Let go of everything and the helicopter stops and hovers. In <b>Play</b>, hover low inside a ring to pick someone up, carry up to three, and drop them at the helipad for points and more time. You cannot crash there: hitting something only bumps you away. In <b>Arcade</b> free flight, flying fast into the ground, the lake, a tree or a building is a crash.</p>
       <div class="cols">
         <table class="keys"><caption>Keyboard</caption>${rows(ARCADE_KEYS)}</table>
-        <div class="touch-help"><b>Touch</b><p>Right thumb: stick to fly and turn.<br/>Left thumb: lever to go up or down.<br/>H₂O drops water (heavy helicopter).</p></div>
+        <div class="touch-help"><b>Touch</b><p>Right thumb: stick to fly and turn.<br/>Left thumb: lever to go up or down.<br/>H₂O drops water (heavy helicopter).<br/>⟲ ⟳ barrel roll and LOOP (BO 105).</p></div>
       </div>
       <h3 class="help-title">Realistic and Training</h3>
       <ol class="steps">
@@ -461,6 +461,7 @@ export class Screens {
         <li><b>Flare</b> at about <b>50 ft</b>: pull the cyclic back to slow down and stop the sink. NR rises.</li>
         <li><b>Level and cushion:</b> level the skids just above the ground, then raise the collective to cushion the touchdown. Land into the wind.</li>
       </ol>
+      <p class="help-lead">The <b>BO 105</b> has no limit on how far it leans. For a <b>barrel roll</b>, raise the nose a little, then hold the stick to one side. For a <b>loop</b>, start fast and at least 500 ft up, then hold the stick back until you are level again.</p>
       <div class="cols">
         <table class="keys"><caption>Keyboard</caption>${rows(KEY_BINDINGS)}</table>
         <div class="touch-help"><b>Touch</b><p>Left thumb: COLL lever (slide up/down).<br/>Right thumb: CYCLIC stick.<br/>◀ ▶ pedals, TGT target, CAM camera, II pause.<br/>Drag the view to look around.</p></div>

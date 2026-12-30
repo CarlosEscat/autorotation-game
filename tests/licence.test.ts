@@ -4,7 +4,7 @@ import { ALL_LEVELS } from '../src/game/levels';
 import { Logbook, emptyLogbook } from '../src/game/logbook';
 
 const all = (n: number): Stars => Object.fromEntries(ALL_LEVELS.map((l) => [l.id, n]));
-const book = (seconds: number, landings: number): Logbook => ({ ...emptyLogbook(), airSeconds: { light: seconds, heavy: 0, fast: 0 }, landings });
+const book = (seconds: number, landings: number): Logbook => ({ ...emptyLogbook(), airSeconds: { light: seconds, heavy: 0, fast: 0, stunt: 0 }, landings });
 
 describe('licence', () => {
   it('ratings come from stars', () => {

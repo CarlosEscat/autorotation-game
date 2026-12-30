@@ -4,6 +4,7 @@ import { AIRCRAFT, AIRCRAFT_TYPES, AircraftId, AircraftSpec } from '../sim/aircr
 import { buildFastCockpit } from './fastCockpit';
 import { buildFastExterior } from './fastModel';
 import { buildHeavyExterior } from './heavyModel';
+import { buildStuntExterior } from './stuntModel';
 import { PALETTE, lambert, paint } from './materials';
 import { V, bladeGeometry, mergeByMaterial, outline, roundBox, slab, tube, withWhite } from './modelKit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -58,6 +59,8 @@ export const HELI = {
   white: paint(PALETTE.paintWhite, 0.4, 0.05, { vertexColors: true }),
   yellow: paint(PALETTE.paintYellow, 0.45, 0.05, { vertexColors: true }),
   blue: paint(PALETTE.paintBlue, 0.3, 0.15, { vertexColors: true }),
+  navy: paint(PALETTE.paintNavy, 0.25, 0.2, { vertexColors: true }),
+  silver: paint(PALETTE.paintSilver, 0.3, 0.55, { vertexColors: true }),
   trim: paint(PALETTE.trim, 0.55, 0.3, { vertexColors: true }),
   trimHeavy: paint(PALETTE.trimHeavy, 0.55, 0.3, { vertexColors: true }),
   metal: paint(PALETTE.metal, 0.35, 0.8, { vertexColors: true }),
@@ -228,7 +231,7 @@ function buildRotor(A: AircraftSpec) {
   return { rotor, rotorDisc, rotorSweep, counterRotors: [below(rotor), counterSweep] };
 }
 
-/** Cockpit interior (pilot in the right seat), shared by the light and heavy types. */
+/** Cockpit interior (pilot in the right seat), shared by every type but the fast one. */
 function buildCockpit(): Cockpit {
   const cockpit = new THREE.Group();
   const dark = mat(0x3a3a40);
@@ -285,10 +288,11 @@ const EXTERIORS: Record<AircraftId, (A: AircraftSpec) => Airframe> = {
   light: buildLightExterior,
   heavy: buildHeavyExterior,
   fast: buildFastExterior,
+  stunt: buildStuntExterior,
 };
 
 /** Where the cockpit sits: the heavy type's flight deck is in the nose, the fast one's seats are on the centre line. */
-const COCKPIT_AT: Record<AircraftId, [number, number, number]> = { light: [0, 0, 0], heavy: [0.2, 0.05, -3.4], fast: [0, 0, -0.9] };
+const COCKPIT_AT: Record<AircraftId, [number, number, number]> = { light: [0, 0, 0], heavy: [0.2, 0.05, -3.4], fast: [0, 0, -0.9], stunt: [0, 0, -0.35] };
 
 export function buildHelicopter(id: AircraftId = 'light'): HelicopterModel {
   const A = AIRCRAFT_TYPES[id].spec;

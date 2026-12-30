@@ -1,4 +1,4 @@
-import { InputManager } from './input';
+import { Action, InputManager } from './input';
 
 /** The keys for Play and Arcade, as the help screen lists them. */
 export const ARCADE_KEYS: { keys: string; action: string }[] = [
@@ -7,6 +7,8 @@ export const ARCADE_KEYS: { keys: string; action: string }[] = [
   { keys: 'W / S', action: 'Go up / down' },
   { keys: 'A / D', action: 'Turn on the spot, optional' },
   { keys: 'Space', action: 'Drop water (heavy helicopter, hold)' },
+  { keys: 'Q / E', action: 'Barrel roll left / right (BO 105)' },
+  { keys: 'F', action: 'Loop (BO 105)' },
 ];
 
 /** The keys for Realistic and Training, and the ones that always work, as the help screen lists them. */
@@ -22,6 +24,8 @@ export const KEY_BINDINGS: { keys: string; action: string }[] = [
   { keys: 'P / Esc', action: 'Pause' },
   { keys: 'M', action: 'Sound on / off' },
 ];
+
+const TRICK_KEYS: Record<string, Action> = { KeyQ: 'rollLeft', KeyE: 'rollRight', KeyF: 'loop' };
 
 export function attachKeyboard(input: InputManager, target: Window = window) {
   const held = new Set<string>();
@@ -42,6 +46,9 @@ export function attachKeyboard(input: InputManager, target: Window = window) {
     if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
     if (flightKeys.has(e.code)) e.preventDefault();
     input.mode = 'keyboard';
+    // With a modifier these belong to the browser (find, quit).
+    const trick = TRICK_KEYS[e.code];
+    if (trick && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) input.emit(trick);
     if (!e.repeat) {
       switch (e.code) {
         case 'KeyT':

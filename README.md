@@ -44,6 +44,8 @@ Let go of everything and the helicopter stops and hovers.
 | **W / S** | Go up / down |
 | **A / D** | Turn on the spot (optional) |
 | **Space** | Drop water (heavy helicopter) |
+| **Q / E** | Barrel roll left / right (BO 105) |
+| **F** | Loop (BO 105) |
 
 **Touch:** the right stick flies and turns, the left lever goes up and down and springs back to the middle.
 
@@ -100,7 +102,9 @@ Levels and tiers are data in `src/game/levels.ts`: `TIERS` lists the menu sectio
 
 **Fly around** in the menu is free flight with the menu's altitude, airspeed and wind: the engine never fails and there is no score. Land anywhere gently and you rest on the skids; raise the collective to take off again. A crash ends the flight with **Restart** or **Exit to menu**.
 
-The hangar has three helicopters, defined in `src/sim/aircraft.ts`: the light **Trainer**, the **Heavy** firefighter, and the **Arrow**, the fastest at about 250 kt. The Arrow has the shape of an experimental high-speed compound helicopter (two stacked rotors turning opposite ways and a pusher propeller), but flies on the same model as the others: its propeller is only for looks, and its speed comes from low drag and high power. It has its own cockpit (`src/render/fastCockpit.ts`), a round tub under a bubble canopy; the other two share one.
+The hangar has four helicopters, defined in `src/sim/aircraft.ts`: the light **Trainer**, the **Heavy** firefighter, the **Arrow**, the fastest at about 250 kt, and the **BO 105**, which does tricks. The Arrow has the shape of an experimental high-speed compound helicopter (two stacked rotors turning opposite ways and a pusher propeller), but flies on the same model as the others: its propeller is only for looks, and its speed comes from low drag and high power. It has its own cockpit (`src/render/fastCockpit.ts`), a round tub under a bubble canopy; the others share one.
+
+The **BO 105** can fly upside down. In Arcade one press flies a whole barrel roll or loop (`src/sim/tricks.ts`); a loop comes out about 40 ft lower, so it needs room below. In Realistic its stick sets how fast it turns instead of how far it leans (`stepFreeAttitude` in `src/sim/flightModel.ts`), so you fly the roll or loop yourself: pull the nose up a little before a roll, and start a loop fast and at least 500 ft up. Near level, letting go of the stick levels the bank.
 
 **Crashes** (Free flight and Training, never **Play**) blow the helicopter up: a fireball, the tail boom, blades and shards thrown clear, then a burning wreck with a smoke column. A break-up in the air falls burning and explodes again on the ground; the lake swallows the wreck in a column of spray. With reduced motion set on the device there is no flash, slow motion, camera shake or circling (`src/render/crashFx.ts`).
 

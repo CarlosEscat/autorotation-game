@@ -20,6 +20,17 @@ export function worldPoint(s: HelicopterState, p: Vec3): Vec3 {
   return add(s.pos, rotateBody(p, s.yaw, s.pitch, s.roll));
 }
 
+/** The lowest point of the rotor disc is at or below the ground: only possible for a type that can lean this far. */
+export function rotorTouches(s: HelicopterState, height: (x: number, z: number) => number): boolean {
+  const A = s.aircraft;
+  if (!A.rollRateMax) return false;
+  const { up } = bodyAxes(s.yaw, s.pitch, s.roll);
+  const lean = Math.hypot(up.x, up.z);
+  const out = lean > 1e-6 ? (A.rotorRadius * up.y) / lean : 0;
+  const x = s.pos.x + up.x * A.hubHeight + up.x * out, z = s.pos.z + up.z * A.hubHeight + up.z * out;
+  return s.pos.y + up.y * A.hubHeight - A.rotorRadius * lean <= height(x, z);
+}
+
 export interface GroundContact {
   tailFirst: boolean;
 }
@@ -33,7 +44,7 @@ export function checkGroundContact(s: HelicopterState, world: World): GroundCont
   }
   const t = worldPoint(s, v3(0, -0.2, s.aircraft.tailBoomLength));
   const tailHit = t.y <= world.heightAt(t.x, t.z);
-  if (!skidHit && !tailHit) return null;
+  if (!skidHit && !tailHit && !rotorTouches(s, world.heightAt)) return null;
   return { tailFirst: tailHit && !skidHit };
 }
 

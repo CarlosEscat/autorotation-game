@@ -3,6 +3,7 @@ import { ARCADE_TUNING, ArcadeSurroundings, newArcadeMotion, stepArcade } from '
 import { SIM_DT, failEngine, rotorAero, stepFlight, trimmedState, updateDerived } from '../sim/flightModel';
 import { ControlInputs, FlightEnvironment, HelicopterState } from '../sim/state';
 import { DEG, Vec3, bodyAxes, clamp, hlen, scale, smoothstep, sub, v3 } from '../sim/vec';
+import { TrickKind, newTrick } from '../sim/tricks';
 import { World } from '../world/world';
 import {
   GroundContact,
@@ -14,6 +15,7 @@ import {
   classify,
   describeStrike,
   evaluateTouchdown,
+  rotorTouches,
 } from './landing';
 import { Fire, FireSpec, dropEffect, waterFall } from './fire';
 import { FlareModel } from './flareModel';
@@ -194,6 +196,18 @@ export class FlightSession {
     s.collective = lo;
   }
 
+  /** Arcade flight: begins a trick, if this helicopter can do them and is free to start one. */
+  startTrick(kind: TrickKind): boolean {
+    const m = this.motion;
+    if (!this.arcade || !this.aircraft.rollRateMax || this.phase !== 'cruise' || this.landed || m.trick) return false;
+    m.trick = newTrick(kind, this.state, m.speed);
+    return true;
+  }
+
+  get inTrick(): boolean {
+    return this.motion.trick !== null;
+  }
+
   /** Free flight only: resting on the skids with the engine running. */
   get onSkids(): boolean {
     return this.landed;
@@ -284,9 +298,15 @@ export class FlightSession {
     const m = this.motion;
     const input = { forward: clamp(-c.cyclicPitch, -1, 1), turn: clamp(c.cyclicRoll + c.pedal, -1, 1), climb: clamp(c.climb ?? 0, -1, 1) };
     const wasLow = this.low;
+    const trick = m.trick;
     this.low = stepArcade(s, m, input, ARCADE_TUNING[this.config.aircraft ?? 'light'], this.surroundings, dt, !this.config.crashable);
 
     const strike = checkObstacleStrike(s, this.world);
+    if (trick) {
+      // No bumping off things in the middle of a trick.
+      if (strike) return this.onStrike(strike);
+      if (this.low || rotorTouches(s, this.surroundings.surface)) return this.crash(trick.kind === 'loop' ? 'Too low for a loop' : 'Too low for a barrel roll');
+    }
     if (this.config.crashable) {
       // Its own speed only: the shove of an earlier bump, or climbing out of a tree, never makes a crash.
       if (strike && Math.hypot(m.speed, Math.min(0, m.climbRate)) > SAFE_BUMP) return this.onStrike(strike);
@@ -381,6 +401,8 @@ export class FlightSession {
     s.pitch -= s.pitch * level;
     s.pitchCmd = s.pitch;
     s.roll -= s.roll * level;
+    s.pitchRate -= s.pitchRate * level;
+    s.rollRate -= s.rollRate * level;
     updateDerived(s, this.env);
   }
 

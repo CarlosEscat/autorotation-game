@@ -102,7 +102,7 @@ html, body {
 
 /* ---------- Arcade flight and Rescue run ---------- */
 /* After a crash the instruments make way for the view; the word stands clear of the wreck. */
-body.crashed :is(.hud-left, .hud-right, .hud-top, .hud-center, .warnings, .hint, .tc-collective, .tc-pedals, .tc-stick, .tc-water, [data-action='cycleTarget'], [data-action='camera']) { display: none; }
+body.crashed :is(.hud-left, .hud-right, .hud-top, .hud-center, .warnings, .hint, .tc-collective, .tc-pedals, .tc-stick, .tc-water, .tc-tricks, [data-action='cycleTarget'], [data-action='camera']) { display: none; }
 body.crashed .banner { top: 16%; }
 body.arcade :is(.gauge.rpm, .gauge.coll, .hud-center, .hdg, .readout[data-box='vsi'], .rotate-hint) { display: none; }
 
@@ -183,6 +183,10 @@ body.touch .rescue-result .key .desc { display: none; }
 .tc-btn { min-width: 52px; height: 48px; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.4); background: rgba(10, 12, 18, 0.55); color: var(--ink); font: 800 14px var(--font); touch-action: none; }
 .tc-water { display: none; color: #9fd4ff; border-color: #9fd4ff; }
 body.has-water .tc-water { display: block; }
+.tc-tricks { position: absolute; left: calc(112px + var(--safe-l)); bottom: calc(18px + var(--safe-b)); display: none; flex-direction: column; gap: 8px; }
+body.has-tricks .touch-controls.arcade .tc-tricks { display: flex; }
+.tc-tricks .tc-btn { width: 52px; padding: 0; }
+.tc-tricks .tc-roll { font-size: 28px; line-height: 1; }
 .touch-controls.arcade .tc-pedals, .touch-controls.arcade [data-action='cycleTarget'], .touch-controls.arcade .tc-fill { display: none; }
 .tc-btn.off { color: var(--amber); border-color: var(--amber); }
 .tc-btn:active { background: rgba(255, 210, 58, 0.5); }

@@ -42,6 +42,8 @@ export interface HelicopterState {
   pitch: number; // rad, positive nose up
   roll: number; // rad, positive right wing down
   pitchCmd: number; // attitude the cyclic is currently asking for
+  pitchRate: number; // rad/s about the body's own axes, for types with free attitude (0 otherwise)
+  rollRate: number;
   yawKick: number; // decaying yaw rate after torque loss, rad/s
   collective: number; // 0..1
 
@@ -86,6 +88,8 @@ export function createState(init: {
     pitch: init.pitch,
     roll: 0,
     pitchCmd: init.pitch,
+    pitchRate: 0,
+    rollRate: 0,
     yawKick: 0,
     collective: init.collective,
     omega: init.omega,

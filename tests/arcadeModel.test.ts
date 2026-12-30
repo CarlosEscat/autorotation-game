@@ -26,7 +26,7 @@ describe('arcade flight model', () => {
       { forward: 1 }, { forward: -1 }, { turn: 1 }, { climb: 1 }, { climb: -1 },
       { forward: 1, turn: -1 }, { forward: 1, climb: 1, turn: 1 }, { forward: -1, climb: -1 },
     ];
-    for (const id of ['light', 'heavy', 'fast'] as const)
+    for (const id of ['light', 'heavy', 'fast', 'stunt'] as const)
       for (const input of inputs) {
         const { s, go } = fly(100, FLAT, id);
         go(input, 2);

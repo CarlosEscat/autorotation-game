@@ -38,6 +38,7 @@ export const AIRCRAFT = {
   // Attitude response (arcade "attitude command" layer on top of the physics)
   pitchRateMax: 20 * DEG, // rad/s of commanded attitude change at full cyclic
   rollMax: 35 * DEG, // full lateral cyclic bank angle
+  rollRateMax: 0, // rad/s: types that can roll and loop turn at this rate, with no limits on attitude; 0 for the others
   pitchLimitUp: 40 * DEG,
   pitchLimitDown: -30 * DEG,
   attitudeLag: 0.28, // s, first-order lag from command to attitude
@@ -104,6 +105,7 @@ export const HEAVY: AircraftSpec = {
 
   pitchRateMax: 14 * DEG,
   rollMax: 40 * DEG,
+  rollRateMax: 0,
   pitchLimitUp: 35 * DEG,
   pitchLimitDown: -25 * DEG,
   attitudeLag: 0.5,
@@ -164,6 +166,7 @@ export const FAST: AircraftSpec = {
 
   pitchRateMax: 17 * DEG,
   rollMax: 40 * DEG,
+  rollRateMax: 0,
   pitchLimitUp: 35 * DEG,
   pitchLimitDown: -25 * DEG,
   attitudeLag: 0.35,
@@ -191,7 +194,68 @@ export const FAST: AircraftSpec = {
   soundPitch: 1.2,
 };
 
-export type AircraftId = 'light' | 'heavy' | 'fast';
+/**
+ * A stunt helicopter in the shape of the BO 105, whose rigid rotor lets it roll and loop. The only type with free
+ * attitude: its stick sets how fast it turns, not how far it leans, so the pitch and bank limits do not apply.
+ * Tuned for play, not data for the real aircraft.
+ */
+export const STUNT: AircraftSpec = {
+  mass: 2000,
+  rotorRadius: 4.9,
+  rotorOmega0: 44.4, // 424 rpm, tip speed 218 m/s
+  rotorInertia: 1300,
+  bladeCount: 4,
+
+  kThrust: 200,
+  inflowGain: 1.5,
+  pitchMin: 0.5 * DEG,
+  pitchMax: 16 * DEG,
+  stallAlpha: 0.2, // about 4 g
+
+  profilePower0: 80_000,
+  profileAlphaK: 40,
+
+  dragAreaForward: 1.65,
+  dragAreaVertical: 5,
+  dragAreaSide: 4.5,
+
+  engineMaxPower: 620_000,
+  engineSpoolDown: 0.6,
+  governorGain: 3.0,
+  powerLimitMargin: 0.97,
+  governorBrakePower: 700_000, // pulling hard, the air drives the rotor
+
+  pitchRateMax: 50 * DEG,
+  rollMax: 35 * DEG,
+  rollRateMax: 170 * DEG,
+  pitchLimitUp: 40 * DEG,
+  pitchLimitDown: -30 * DEG,
+  attitudeLag: 0.14,
+  yawPedalRate: 60 * DEG,
+  weathervaneGain: 2.2,
+  failureYawKick: 30 * DEG,
+
+  skidHeight: 1.3,
+  hubHeight: 1.75,
+  tailBoomLength: 5.9,
+
+  gear: 'skids',
+  gearHalfTrack: 1.2,
+  gearRearHalfTrack: 1.2,
+  gearFront: 1.6,
+  gearRear: 1.2,
+  bodyRadius: 1.6,
+
+  waterCapacity: 0,
+  waterDropRate: 0,
+  waterFillRate: 0,
+
+  bladeChord: 0.27,
+  coaxialGap: 0,
+  soundPitch: 1.1,
+};
+
+export type AircraftId = 'light' | 'heavy' | 'fast' | 'stunt';
 
 export interface AircraftType {
   id: AircraftId;
@@ -207,6 +271,7 @@ export const AIRCRAFT_TYPES: Record<AircraftId, AircraftType> = {
   light: { id: 'light', name: 'Trainer', blurb: 'Light and nimble two-seater', facts: { Speed: 'Medium', Agility: 'High', 'Drops water': 'No' }, spec: AIRCRAFT },
   heavy: { id: 'heavy', name: 'Heavy', blurb: 'Fast, powerful firefighter', facts: { Speed: 'High', Agility: 'Low', 'Drops water': 'Yes' }, spec: HEAVY },
   fast: { id: 'fast', name: 'Arrow', blurb: 'Twin-rotor speedster, up to 250 kt', facts: { Speed: 'Very high', Agility: 'Medium', 'Drops water': 'No' }, spec: FAST },
+  stunt: { id: 'stunt', name: 'BO 105', blurb: 'Stunt machine: barrel rolls and loops', facts: { Speed: 'High', Agility: 'Very high', 'Drops water': 'No' }, spec: STUNT },
 };
 
 export const AIRCRAFT_IDS = Object.keys(AIRCRAFT_TYPES) as AircraftId[];

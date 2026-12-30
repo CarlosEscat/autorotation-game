@@ -56,7 +56,7 @@ describe('the Arrow', () => {
 
   it('has its own flight time, which older saves start at zero', () => {
     const old = normalizePilot({ ...newPilot(), logbook: { ...emptyLogbook(), airSeconds: { light: 60, heavy: 30 } } });
-    expect(old.logbook.airSeconds).toEqual({ light: 60, heavy: 30, fast: 0 });
+    expect(old.logbook.airSeconds).toEqual({ light: 60, heavy: 30, fast: 0, stunt: 0 });
     old.logbook.airSeconds.fast = 10;
     expect(totalSeconds(old.logbook)).toBe(100);
     expect(normalizePilot(old).logbook.airSeconds.fast).toBe(10);

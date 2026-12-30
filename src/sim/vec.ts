@@ -53,6 +53,15 @@ export interface BodyAxes {
   right: Vec3;
 }
 
+/** The angles `bodyAxes` would take to give these axes: pitch within ±90°, roll and yaw within ±180°. */
+export function eulerOf(a: BodyAxes): { yaw: number; pitch: number; roll: number } {
+  const level = Math.hypot(a.forward.x, a.forward.z);
+  const pitch = Math.atan2(a.forward.y, level);
+  // Straight up or down, yaw and roll turn about the same line: call all of it yaw.
+  if (level < 1e-6) return { yaw: Math.atan2(-a.right.z, a.right.x), pitch, roll: 0 };
+  return { yaw: Math.atan2(-a.forward.x, -a.forward.z), pitch, roll: Math.atan2(-a.right.y, a.up.y) };
+}
+
 export function bodyAxes(yaw: number, pitch: number, roll: number): BodyAxes {
   return {
     forward: rotateBody(v3(0, 0, -1), yaw, pitch, roll),

@@ -1,6 +1,6 @@
 import { M_TO_FT, MS_TO_FPM, MS_TO_KT, RPM } from '../sim/aircraft';
 import { HelicopterState } from '../sim/state';
-import { clamp } from '../sim/vec';
+import { bodyAxes, clamp, eulerOf } from '../sim/vec';
 import { Guidance } from '../game/guidance';
 import { LandingArea } from '../world/world';
 
@@ -177,8 +177,10 @@ export class Hud {
     this.text('vsi', `${fpm > 50 ? '▲' : fpm < -50 ? '▼' : ''}${Math.abs(Math.round(fpm / 50) * 50)}`);
     this.data('vsi', fpm < -2200 ? 'bad' : fpm < -1700 ? 'warn' : 'neutral');
 
-    const pitchDeg = (s.pitch * 180) / Math.PI;
-    const rollDeg = (s.roll * 180) / Math.PI;
+    // Read back from the axes, so past the vertical the horizon turns over instead of running off the scale.
+    const e = eulerOf(bodyAxes(s.yaw, s.pitch, s.roll));
+    const pitchDeg = (e.pitch * 180) / Math.PI;
+    const rollDeg = (e.roll * 180) / Math.PI;
     const horizon = `rotate(${(-rollDeg).toFixed(1)}) translate(0 ${(clamp(pitchDeg, -30, 30) * 2).toFixed(1)})`;
     if (this.changed('horizon', horizon)) this.els.horizon.setAttribute('transform', horizon);
     this.text('pitch', `${pitchDeg >= 0 ? '+' : ''}${pitchDeg.toFixed(0)}`);

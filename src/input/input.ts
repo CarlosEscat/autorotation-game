@@ -1,7 +1,7 @@
 import { ControlInputs } from '../sim/state';
 import { clamp } from '../sim/vec';
 
-export type Action = 'cycleTarget' | 'camera' | 'pause' | 'restart' | 'mute' | 'confirm';
+export type Action = 'cycleTarget' | 'camera' | 'pause' | 'restart' | 'mute' | 'confirm' | 'rollLeft' | 'rollRight' | 'loop';
 
 /**
  * Single source of pilot inputs. Keyboard and touch controls both write here,

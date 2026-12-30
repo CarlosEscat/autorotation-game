@@ -27,7 +27,7 @@ describe('Airport as the start of a free flight', () => {
     expect(AIRPORT_START.z).toBeGreaterThan(rwy.cz + 100);
   });
 
-  for (const aircraft of ['light', 'heavy', 'fast'] as const)
+  for (const aircraft of ['light', 'heavy', 'fast', 'stunt'] as const)
     for (const difficulty of ['easy', 'normal'] as const)
       it(`${aircraft}, ${difficulty}: waits on the ground, then takes off without a scratch`, () => {
         const f = new FlightSession(world, { ...configFromSettings({ ...airport, aircraft, difficulty }), freeFlight: true });

@@ -14,6 +14,8 @@ export const PALETTE = {
   paintWhite: 0xf1ece0,
   paintYellow: 0xe8b530,
   paintBlue: 0x27517d,
+  paintNavy: 0x14234a,
+  paintSilver: 0xb9bfc7,
   trim: 0x3a3a40,
   trimHeavy: 0x2c2d33,
   metal: 0x8a8d93,

@@ -24,6 +24,7 @@ export class TouchControls {
       <div class="tc-collective"><div class="tc-label">COLL</div><div class="tc-track"><div class="tc-fill"></div><div class="tc-handle"></div></div></div>
       <div class="tc-pedals"><button class="tc-btn tc-pedal" data-pedal="-1" aria-label="Left pedal">◀</button><button class="tc-btn tc-pedal" data-pedal="1" aria-label="Right pedal">▶</button></div>
       <div class="tc-stick"><div class="tc-label">CYCLIC</div><div class="tc-base"><div class="tc-knob"></div></div></div>
+      <div class="tc-tricks"><button class="tc-btn" data-action="loop">LOOP</button><button class="tc-btn tc-roll" data-action="rollLeft" aria-label="Barrel roll left">⟲</button><button class="tc-btn tc-roll" data-action="rollRight" aria-label="Barrel roll right">⟳</button></div>
       <div class="tc-actions">
         <button class="tc-btn tc-water" aria-label="Drop water (hold)">H₂O</button>
         <button class="tc-btn" data-action="cycleTarget">TGT</button>
