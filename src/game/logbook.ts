@@ -1,4 +1,4 @@
-import { AircraftId } from '../sim/aircraft';
+import { AIRCRAFT_IDS, AircraftId } from '../sim/aircraft';
 import { FlightSession } from './session';
 
 /** A pilot's career totals. Every flight, in Training and in Free flight, adds to them. */
@@ -17,9 +17,9 @@ export interface Logbook {
 export const MIN_AIRBORNE_S = 10;
 const EPS = 1e-6;
 
-export const emptyLogbook = (): Logbook => ({ airSeconds: { light: 0, heavy: 0 }, nightSeconds: 0, flights: 0, landings: 0, crashes: 0, firesOut: 0 });
+export const emptyLogbook = (): Logbook => ({ airSeconds: { light: 0, heavy: 0, fast: 0 }, nightSeconds: 0, flights: 0, landings: 0, crashes: 0, firesOut: 0 });
 
-export const totalSeconds = (b: Logbook) => b.airSeconds.light + b.airSeconds.heavy;
+export const totalSeconds = (b: Logbook) => AIRCRAFT_IDS.reduce((sum, id) => sum + b.airSeconds[id], 0);
 
 /** What the logbook needs to know about one simulation step. */
 export interface FlightSample {

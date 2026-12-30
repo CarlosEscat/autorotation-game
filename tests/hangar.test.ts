@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pavedPatches } from '../src/render/airportLayout';
 import { parkedPose, showroomDistance, showroomFov, showroomReach, showroomRoom, showroomSpot } from '../src/render/showroom';
-import { AIRCRAFT, AIRCRAFT_TYPES, HEAVY, stepAircraft } from '../src/sim/aircraft';
+import { AIRCRAFT, AIRCRAFT_TYPES, FAST, HEAVY, stepAircraft } from '../src/sim/aircraft';
 import { createWorld } from '../src/world/world';
 
 const world = createWorld();
@@ -9,8 +9,10 @@ const world = createWorld();
 describe('switching helicopters', () => {
   it('goes round in both directions', () => {
     expect(stepAircraft('light', 1)).toBe('heavy');
-    expect(stepAircraft('heavy', 1)).toBe('light');
-    expect(stepAircraft('light', -1)).toBe('heavy');
+    expect(stepAircraft('heavy', 1)).toBe('fast');
+    expect(stepAircraft('fast', 1)).toBe('light');
+    expect(stepAircraft('light', -1)).toBe('fast');
+    expect(stepAircraft('fast', -1)).toBe('heavy');
     expect(stepAircraft('heavy', -1)).toBe('light');
   });
   it('describes each one in words', () => {
@@ -27,7 +29,7 @@ describe('the parking spot', () => {
   });
   it('rests every wheel and skid on the sloping apron', () => {
     const yaw = -2.5;
-    for (const spec of [AIRCRAFT, HEAVY]) {
+    for (const spec of [AIRCRAFT, HEAVY, FAST]) {
       const { y, pitch, roll } = parkedPose(world, spot, yaw, spec);
       for (const [right, ahead] of [[-spec.gearHalfTrack, spec.gearFront], [spec.gearHalfTrack, spec.gearFront], [-spec.gearRearHalfTrack, -spec.gearRear], [spec.gearRearHalfTrack, -spec.gearRear]]) {
         const x = spot.x + right * Math.cos(yaw) - ahead * Math.sin(yaw), z = spot.z - right * Math.sin(yaw) - ahead * Math.cos(yaw);
@@ -47,8 +49,8 @@ describe('framing', () => {
   const cases = { desktop: [1280, 800, 1240, 480], portrait: [375, 812, 375, 420], narrow: [320, 900, 320, 480], landscape: [812, 375, 480, 290] };
   for (const [name, [winW, winH, w, h]] of Object.entries(cases)) {
     const focal = winH / 2 / Math.tan((showroomFov(winW, winH) * Math.PI) / 360);
-    it(`fits both in a ${name} window without backing into anything`, () => {
-      for (const spec of [AIRCRAFT, HEAVY]) {
+    it(`fits every type in a ${name} window without backing into anything`, () => {
+      for (const spec of [AIRCRAFT, HEAVY, FAST]) {
         const d = showroomDistance(spec, focal, w, h);
         const reach = showroomReach(spec);
         expect((reach * focal) / Math.sqrt(d * d - reach * reach)).toBeLessThan(w / 2);

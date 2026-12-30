@@ -50,6 +50,7 @@ export interface ArcadeTuning {
 export const ARCADE_TUNING: Record<AircraftId, ArcadeTuning> = {
   light: { top: 45, back: 12, accel: 14, brake: 18, climb: 12, descend: 10, turnHover: 80 * DEG, turnFast: 45 * DEG },
   heavy: { top: 60, back: 12, accel: 12, brake: 16, climb: 12, descend: 10, turnHover: 60 * DEG, turnFast: 32 * DEG },
+  fast: { top: 128.6, back: 12, accel: 18, brake: 28, climb: 15, descend: 12, turnHover: 70 * DEG, turnFast: 30 * DEG }, // 250 kt
 };
 
 /** The helicopter stays within this distance of the middle of the map, and below this height above sea level (m). */

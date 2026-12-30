@@ -18,6 +18,7 @@ type P = [number, number, number];
 const LIGHT_POINTS: Record<AircraftId, { left: P; right: P; tail: P; top: P; nose: P; size: number }> = {
   light: { left: [-1.0, 0.2, -0.3], right: [1.0, 0.2, -0.3], tail: [0, 0.6, 6.8], top: [0, 1.38, 0.9], nose: [0, -0.5, -1.7], size: 0.9 },
   heavy: { left: [-1.25, 0.2, -1.5], right: [1.25, 0.2, -1.5], tail: [0, 1.0, 9.85], top: [0, 1.35, 3.2], nose: [0, -0.75, -5.5], size: 1.4 },
+  fast: { left: [-1.45, 0.5, 4.1], right: [1.45, 0.5, 4.1], tail: [0, 0.85, 4.5], top: [0, 1.12, 1.5], nose: [0, -0.5, -2.9], size: 0.9 },
 };
 
 /** How far below the nose line the landing light points. */

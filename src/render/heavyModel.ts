@@ -4,7 +4,7 @@ import { HELI, tailRotorBlades } from './helicopterModel';
 import { V, loft, mergeByMaterial, outline, panel, rod, roundBox, slab, tube } from './modelKit';
 
 /** A wheel standing on the ground plane, axle along X: a rounded tyre round a metal hub. */
-function wheel(x: number, y: number, z: number, radius: number, width: number): THREE.Mesh[] {
+export function wheel(x: number, y: number, z: number, radius: number, width: number): THREE.Mesh[] {
   const tyre = new THREE.Mesh(new THREE.TorusGeometry(radius - width / 2, width / 2, 10, 24).rotateY(Math.PI / 2), HELI.tyre);
   tyre.position.set(x, y, z);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, width * 0.9, 16).rotateZ(Math.PI / 2), HELI.metal);

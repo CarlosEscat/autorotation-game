@@ -13,6 +13,7 @@ export const PALETTE = {
   paintRedHeavy: 0xc23a2b,
   paintWhite: 0xf1ece0,
   paintYellow: 0xe8b530,
+  paintBlue: 0x27517d,
   trim: 0x3a3a40,
   trimHeavy: 0x2c2d33,
   metal: 0x8a8d93,

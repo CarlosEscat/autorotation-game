@@ -38,7 +38,7 @@ export function normalizePilot(raw: unknown): Pilot {
     name: text(r.name, NAME_MAX),
     callsign: text(r.callsign, CALLSIGN_MAX),
     logbook: {
-      airSeconds: { light: seconds(air.light), heavy: seconds(air.heavy) },
+      airSeconds: { light: seconds(air.light), heavy: seconds(air.heavy), fast: seconds(air.fast) },
       nightSeconds: seconds(lb.nightSeconds),
       flights: count(lb.flights),
       landings: count(lb.landings),

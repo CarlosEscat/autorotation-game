@@ -266,7 +266,7 @@ export class CrashFx {
     cabin.scale.set(1.05, 0.82, 1);
     const bladeGeo = new THREE.BoxGeometry(A.rotorRadius * 0.85, 0.05, A.bladeChord);
     const bladeMat = new THREE.MeshLambertMaterial({ color: PALETTE.blade });
-    const blades = Array.from({ length: A.bladeCount }, () => new THREE.Mesh(bladeGeo, bladeMat));
+    const blades = Array.from({ length: A.bladeCount * (A.coaxialGap ? 2 : 1) }, () => new THREE.Mesh(bladeGeo, bladeMat));
     for (const o of [cabin, tail, ...blades]) {
       o.traverse((m) => (m.castShadow = true));
       o.visible = false;

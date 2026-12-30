@@ -26,10 +26,10 @@ export const ALTITUDES = [
   { ft: 1500, caption: 'Room to explore' },
 ];
 export const AIRSPEEDS = [60, 75, 90];
-/** The heavy helicopter starts faster: the same three keys, with these speeds. */
-const HEAVY_AIRSPEEDS = [90, 120, 150];
+/** The faster helicopters start faster: the same three keys, with these speeds. */
+const START_AIRSPEEDS: Record<AircraftId, number[]> = { light: AIRSPEEDS, heavy: [90, 120, 150], fast: [120, 160, 200] };
 /** Start airspeed for the chosen helicopter. */
-export const startAirspeed = (s: Settings) => (s.aircraft === 'heavy' ? HEAVY_AIRSPEEDS[AIRSPEEDS.indexOf(s.airspeedKt)] ?? HEAVY_AIRSPEEDS[0] : s.airspeedKt);
+export const startAirspeed = (s: Settings) => START_AIRSPEEDS[s.aircraft][Math.max(0, AIRSPEEDS.indexOf(s.airspeedKt))];
 export const WIND_PRESETS: Record<Settings['wind'], { kt: number; from: number; label: string }> = {
   calm: { kt: 0, from: 330, label: 'Calm' },
   light: { kt: 10, from: 330, label: '10 kt' },
@@ -50,7 +50,7 @@ const nearest = (opts: number[], v: number) => opts.reduce((a, b) => (Math.abs(b
 export function normalizeSettings(s: Partial<Settings> = {}): Settings {
   const d = DEFAULT_SETTINGS;
   return {
-    aircraft: s.aircraft === 'heavy' ? 'heavy' : 'light',
+    aircraft: AIRCRAFT_IDS.find((id) => id === s.aircraft) ?? d.aircraft,
     difficulty: s.difficulty === 'normal' ? 'normal' : 'easy',
     altitudeFt: s.altitudeFt === 0 ? 0 : nearest(ALTITUDES.map((a) => a.ft), Number(s.altitudeFt) || d.altitudeFt),
     airspeedKt: nearest(AIRSPEEDS, Number(s.airspeedKt) || d.airspeedKt),
@@ -560,7 +560,7 @@ export class Screens {
       ${nextBlock}
       <h3>Logbook</h3>
       <dl class="logbook">
-        <div><dt>Flight time</dt><dd>${formatFlightTime(totalSeconds(b))}<small> Trainer ${formatFlightTime(b.airSeconds.light)} · Heavy ${formatFlightTime(b.airSeconds.heavy)}</small></dd></div>
+        <div><dt>Flight time</dt><dd>${formatFlightTime(totalSeconds(b))}<small> ${AIRCRAFT_IDS.map((id) => `${AIRCRAFT_TYPES[id].name} ${formatFlightTime(b.airSeconds[id])}`).join(' · ')}</small></dd></div>
         <div><dt>Night</dt><dd>${formatFlightTime(b.nightSeconds)}</dd></div>
         <div><dt>Flights</dt><dd>${b.flights}</dd></div>
         <div><dt>Landings</dt><dd>${b.landings}</dd></div>

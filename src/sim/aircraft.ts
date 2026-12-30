@@ -63,6 +63,7 @@ export const AIRCRAFT = {
   waterFillRate: 0, // kg/s through the snorkel, hovering low over open water
 
   bladeChord: 0.28, // m, for the model
+  coaxialGap: 0, // m between two stacked rotors turning opposite ways; 0 for a single rotor. For the model
   soundPitch: 1, // rotor sound relative to the light helicopter
 } as const;
 
@@ -126,10 +127,71 @@ export const HEAVY: AircraftSpec = {
   waterFillRate: 300, // ten seconds to fill
 
   bladeChord: 0.5,
+  coaxialGap: 0,
   soundPitch: 0.62,
 };
 
-export type AircraftId = 'light' | 'heavy';
+/**
+ * A high-speed compound helicopter: two stacked rotors turning opposite ways and a propeller at the tail, in the
+ * manner of the experimental machines that reached 250 kt. Only the looks are compound: it flies on the same model
+ * as the others, and gets its speed from a slippery body and a lot of power for its weight.
+ */
+export const FAST: AircraftSpec = {
+  mass: 2700,
+  rotorRadius: 4.0,
+  rotorOmega0: 46.7, // 446 rpm, tip speed 187 m/s
+  rotorInertia: 1500,
+  bladeCount: 4, // on each rotor
+
+  kThrust: 150,
+  inflowGain: 1.5,
+  pitchMin: 0.5 * DEG,
+  pitchMax: 21 * DEG,
+  stallAlpha: 0.2,
+
+  profilePower0: 90_000,
+  profileAlphaK: 40,
+
+  dragAreaForward: 0.6,
+  dragAreaVertical: 5,
+  dragAreaSide: 5,
+
+  engineMaxPower: 1_340_000, // 1800 hp
+  engineSpoolDown: 0.6,
+  governorGain: 3.0,
+  powerLimitMargin: 0.97,
+  governorBrakePower: 300_000,
+
+  pitchRateMax: 17 * DEG,
+  rollMax: 40 * DEG,
+  pitchLimitUp: 35 * DEG,
+  pitchLimitDown: -25 * DEG,
+  attitudeLag: 0.35,
+  yawPedalRate: 38 * DEG,
+  weathervaneGain: 2.2,
+  failureYawKick: 0, // the two rotors cancel each other's torque
+
+  skidHeight: 1.35,
+  hubHeight: 2.15, // the upper rotor
+  tailBoomLength: 5.0,
+
+  gear: 'wheels',
+  gearHalfTrack: 0.95,
+  gearRearHalfTrack: 0.15, // single tail wheel
+  gearFront: 0.9,
+  gearRear: 3.3,
+  bodyRadius: 1.5,
+
+  waterCapacity: 0,
+  waterDropRate: 0,
+  waterFillRate: 0,
+
+  bladeChord: 0.26,
+  coaxialGap: 0.62,
+  soundPitch: 1.2,
+};
+
+export type AircraftId = 'light' | 'heavy' | 'fast';
 
 export interface AircraftType {
   id: AircraftId;
@@ -144,6 +206,7 @@ export interface AircraftType {
 export const AIRCRAFT_TYPES: Record<AircraftId, AircraftType> = {
   light: { id: 'light', name: 'Trainer', blurb: 'Light and nimble two-seater', facts: { Speed: 'Medium', Agility: 'High', 'Drops water': 'No' }, spec: AIRCRAFT },
   heavy: { id: 'heavy', name: 'Heavy', blurb: 'Fast, powerful firefighter', facts: { Speed: 'High', Agility: 'Low', 'Drops water': 'Yes' }, spec: HEAVY },
+  fast: { id: 'fast', name: 'Arrow', blurb: 'Twin-rotor speedster, up to 250 kt', facts: { Speed: 'Very high', Agility: 'Medium', 'Drops water': 'No' }, spec: FAST },
 };
 
 export const AIRCRAFT_IDS = Object.keys(AIRCRAFT_TYPES) as AircraftId[];

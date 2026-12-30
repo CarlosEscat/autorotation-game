@@ -216,7 +216,8 @@ export class GameRenderer {
     if (!m) {
       const id = (Object.keys(AIRCRAFT_TYPES) as AircraftId[]).find((k) => AIRCRAFT_TYPES[k].spec === spec) ?? 'light';
       const built = (m = buildHelicopter(id));
-      built.root.traverse((o) => (o.castShadow = o !== built.rotorDisc));
+      built.root.traverse((o) => (o.castShadow = true));
+      built.rotorDisc.traverse((o) => (o.castShadow = false));
       built.rotorSweep.traverse((o) => (o.castShadow = false));
       built.lights.group.traverse((o) => (o.castShadow = false));
       // The landing light lights the ground but never casts a shadow.
@@ -465,6 +466,7 @@ export class GameRenderer {
     const spin = Math.min(1, s.omega / A.rotorOmega0);
     const blur = THREE.MathUtils.smoothstep(spin, 0.4, 0.85);
     h.rotor.visible = blur < 0.7;
+    if (h.propBlades) h.propBlades.visible = h.rotor.visible;
     (h.rotorDisc.material as THREE.MeshBasicMaterial).opacity = 0.14 * blur + 0.03;
     // From below, the flat disc reads as a static band across the top of the view, so the
     // cockpit gets faint blade sweeps instead. They turn at a capped, NR-proportional rate
@@ -475,6 +477,8 @@ export class GameRenderer {
     h.rotorSweep.rotation.y = this.sweepAngle;
     ((h.rotorSweep.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.2 * blur;
     if (cockpit) h.rotor.rotation.y = this.sweepAngle;
+    // Turned back twice as far as its parent turns, the lower rotor goes round the other way.
+    for (const r of h.counterRotors) r.rotation.y = -2 * r.parent!.rotation.y;
     h.cockpit.visible = cockpit;
     h.exterior.visible = !cockpit;
     // The moon is too dim to cast a shadow worth its cost.
@@ -502,6 +506,9 @@ export class GameRenderer {
       desired.y = Math.max(desired.y, ground);
       if (Number.isNaN(this.chasePos.x)) this.chasePos.copy(desired);
       this.chasePos.lerp(desired, Math.min(1, frameDt * 4));
+      // Trailing behind shows speed, but a very fast helicopter must not shrink into the distance.
+      const lag = this.chasePos.distanceTo(desired), most = back * 1.2;
+      if (!wrecked && lag > most) this.chasePos.lerp(desired, 1 - most / lag);
       this.camera.position.copy(this.chasePos);
       this.shakeFor = Math.max(0, this.shakeFor - frameDt);
       const jolt = (this.shakeFor / this.shakeTime) ** 2 * this.shakeSize;
