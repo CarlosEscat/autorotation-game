@@ -1,7 +1,7 @@
 import { ARCADE_KEYS, KEY_BINDINGS } from '../input/keyboard';
 import { BOARD_SIZE, InitialsEntry, ScoreEntry } from '../game/highScores';
 import { Difficulty, FlightConfig } from '../game/session';
-import { AIRCRAFT_TYPES, AircraftId } from '../sim/aircraft';
+import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, stepAircraft } from '../sim/aircraft';
 import { ALL_LEVELS, HEAVY_LEVELS, HEAVY_TIER, LEVELS, LessonState, LevelDef, ObjectiveStatus, TIERS, TierDef, heavyStates, lessonStates, tierOf } from '../game/levels';
 import { KEY_WORDS, Mode } from '../game/hints';
 import { MAX_STARS, RANK_TITLES, RATINGS, Requirement, Stars, formatFlightTime, nextRank, ratingsHeld, requirementsFor, totalStars } from '../game/licence';
@@ -76,14 +76,13 @@ export function configFromSettings(s: Settings): FlightConfig {
 const POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const windText = (w: { kt: number; from: number }) => (w.kt === 0 ? 'Calm' : `${w.kt} kt from ${POINTS[Math.round(w.from / 22.5) % 16]}`);
 
-/** "Trainer · 700 ft · Arcade", or "Trainer · 700 ft · 90 kt · 15 kt from NNW · Realistic" */
+/** "700 ft · Arcade · Day", or "700 ft · 90 kt · 15 kt from NNW · Realistic · Day" */
 export const flightSummary = (s: Settings) =>
   [
-    AIRCRAFT_TYPES[s.aircraft].name,
     `${s.altitudeFt} ft`,
     ...(s.difficulty === 'easy' ? [] : [`${startAirspeed(s)} kt`, windText(WIND_PRESETS[s.wind])]),
     DIFFICULTIES[s.difficulty],
-    ...(s.time === 'night' ? ['Night'] : []),
+    TIMES[s.time],
   ].join(' · ');
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -94,6 +93,7 @@ const stars = (n: number) =>
 const svg = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${body}</svg>`;
 const ICON = {
   back: svg('<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  next: svg('<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
   sound: svg(
     '<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>' +
       '<path class="i-on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
@@ -125,6 +125,8 @@ function screen(parent: HTMLElement, cls: string): HTMLElement {
 export interface MenuHandlers {
   onPlay(): void;
   onFreeFlight(settings: Settings): void;
+  /** The hangar shows this helicopter; null when the hangar closes. */
+  onHangar(aircraft: AircraftId | null): void;
   onTraining(): void;
   onMute(): void;
   onHints(on: boolean): void;
@@ -153,6 +155,9 @@ export interface RescueResult {
   /** What the initials entry starts on. */
   initials: string;
 }
+
+/** How far a finger must travel across the hangar to bring in the next helicopter, px. */
+const SWIPE = 45;
 
 /** Fingers still busy flying when the clock runs out must not change the initials. */
 const ENTRY_GRACE = 600;
@@ -184,6 +189,8 @@ export class Screens {
   /** What the licence screen is showing, so its Edit and Cancel keys can redraw it. */
   private licenceOf: { pilot: Pilot; stars: Stars } | null = null;
   private all: HTMLElement[];
+  /** Where a swipe across the hangar began. */
+  private swipeFrom: number | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -243,6 +250,12 @@ export class Screens {
         this.menu.querySelector<HTMLElement>('[data-a="settings"]')!.focus();
       }
     });
+    document.addEventListener('keydown', (e) => {
+      if (!this.free.classList.contains('visible') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && this.sheetOpen()) this.setSheet(false);
+      else if (e.key === 'ArrowLeft' && !this.sheetOpen()) this.stepHeli(-1);
+      else if (e.key === 'ArrowRight' && !this.sheetOpen()) this.stepHeli(1);
+    });
     document.addEventListener('pointerdown', (e) => {
       const t = e.target as HTMLElement;
       if (this.popoverOpen() && !t.closest('.settings-pop, [data-a="settings"]')) this.setPopover(false);
@@ -257,6 +270,9 @@ export class Screens {
       if (a === 'play') this.handlers.onPlay();
       else if (a === 'free') this.show('free');
       else if (a === 'go') this.handlers.onFreeFlight({ ...this.settings });
+      else if (a === 'heli') this.stepHeli(el!.dataset.by === '1' ? 1 : -1);
+      else if (a === 'sheet') this.setSheet(true);
+      else if (a === 'sheet-done') this.setSheet(false);
       else if (a === 'pick') this.pick(el!.dataset.f!, el!.dataset.v!);
       else if (a === 'howto') this.show('tutorial');
       else if (a === 'back') this.show('menu');
@@ -322,26 +338,76 @@ export class Screens {
         <text x="28" y="18" class="c-n">N</text>
         <g class="c-arrow"><path d="M28 12 L28 42 M22 36 L28 43 L34 36"/></g>
       </svg>`;
-    this.free.innerHTML = `<div class="panel ff-panel">${SCREWS}
-      <header class="sub-head">${backKey()}<h2 class="screen-title">Free flight</h2></header>
-      ${field('heli', 'Helicopter', Object.values(AIRCRAFT_TYPES).map((a) => seg('heli', a.id, `<span class="alt-val">${esc(a.name)}</span><span class="desc">${esc(a.blurb)}</span>`, 'tall')).join(''))}
-      ${field('alt', 'Start altitude', ALTITUDES.map((a) => seg('alt', a.ft, `<span class="alt-val">${a.ft}<small> ft</small></span><span class="desc">${esc(a.caption)}</span>`, 'tall')).join(''))}
-      <div class="ff-grid">
-        ${field('diff', 'Difficulty', Object.entries(DIFFICULTIES).map(([k, l]) => seg('diff', k, `<span class="legend">${l}</span>`)).join(''))}
-        ${field('time', 'Time of day', Object.entries(TIMES).map(([k, l]) => seg('time', k, `<span class="legend">${l}</span>`)).join(''))}
-        ${field('ias', 'Airspeed', AIRSPEEDS.map((v) => seg('ias', v, `<span class="legend ias-label">${v} kt</span>`)).join(''))}
-        ${field('wind', 'Wind', Object.entries(WIND_PRESETS).map(([k, w]) => seg('wind', k, `<span class="legend">${w.label}</span>`)).join(''), compass)}
+    const arrow = (by: 1 | -1, label: string) => `<button class="key util hg-arrow" data-a="heli" data-by="${by}" aria-label="${label}">${by === 1 ? ICON.next : ICON.back}</button>`;
+    this.free.innerHTML = `<div class="hg-room">
+        <header class="sub-head hg-head">${backKey()}<h2 class="screen-title">Free flight</h2><span class="hg-count"></span></header>
+        <div class="hg-stage">${arrow(-1, 'Previous helicopter')}${arrow(1, 'Next helicopter')}</div>
+        <div class="panel hg-bar">${SCREWS}
+          <div class="hg-info" aria-live="polite" aria-atomic="true"></div>
+          <div class="hg-setup"><div class="ff-summary"></div><button class="key small" data-a="sheet" aria-label="Change flight settings"><span class="legend">Change</span></button></div>
+          <button class="key go" data-a="go"><span class="lamp"></span>${ICON.play}<span class="legend">Start flight</span></button>
+        </div>
       </div>
-      <footer class="ff-foot"><div class="ff-summary" aria-live="polite"></div>
-        <button class="key go" data-a="go"><span class="lamp"></span>${ICON.play}<span class="legend">Start flight</span></button></footer>
-    </div>`;
+      <div class="hg-sheet" hidden><div class="panel ff-panel" role="dialog" aria-modal="true" aria-labelledby="ff-title">${SCREWS}
+        <h2 class="screen-title ff-title" id="ff-title">Flight settings</h2>
+        ${field('alt', 'Start altitude', ALTITUDES.map((a) => seg('alt', a.ft, `<span class="alt-val">${a.ft}<small> ft</small></span><span class="desc">${esc(a.caption)}</span>`, 'tall')).join(''))}
+        <div class="ff-grid">
+          ${field('diff', 'Difficulty', Object.entries(DIFFICULTIES).map(([k, l]) => seg('diff', k, `<span class="legend">${l}</span>`)).join(''))}
+          ${field('time', 'Time of day', Object.entries(TIMES).map(([k, l]) => seg('time', k, `<span class="legend">${l}</span>`)).join(''))}
+          ${field('ias', 'Airspeed', AIRSPEEDS.map((v) => seg('ias', v, `<span class="legend ias-label">${v} kt</span>`)).join(''))}
+          ${field('wind', 'Wind', Object.entries(WIND_PRESETS).map(([k, w]) => seg('wind', k, `<span class="legend">${w.label}</span>`)).join(''), compass)}
+        </div>
+        <footer class="ff-foot"><button class="key go" data-a="sheet-done"><span class="lamp"></span><span class="legend">Done</span></button></footer>
+      </div></div>`;
+    const stage = this.free.querySelector<HTMLElement>('.hg-stage')!;
+    stage.addEventListener('pointerdown', (e) => (this.swipeFrom = (e.target as HTMLElement).closest('button') ? null : e.clientX));
+    window.addEventListener('pointercancel', () => (this.swipeFrom = null));
+    window.addEventListener('pointerup', (e) => {
+      const moved = this.swipeFrom === null ? 0 : e.clientX - this.swipeFrom;
+      this.swipeFrom = null;
+      if (Math.abs(moved) > SWIPE && this.free.classList.contains('visible') && !this.sheetOpen()) this.stepHeli(moved < 0 ? 1 : -1);
+    });
+    // A press on the dimmed scene closes the settings.
+    this.free.querySelector('.hg-sheet')!.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) this.setSheet(false);
+    });
+    this.syncHeli();
     this.syncFreeFlight();
+  }
+
+  private stepHeli(by: 1 | -1) {
+    this.settings.aircraft = stepAircraft(this.settings.aircraft, by);
+    this.syncHeli();
+    this.syncFreeFlight();
+    this.handlers.onHangar(this.settings.aircraft);
+  }
+
+  /** Name, facts and place in the line of the helicopter on show. */
+  private syncHeli() {
+    const a = AIRCRAFT_TYPES[this.settings.aircraft];
+    const facts = Object.entries(a.facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    this.free.querySelector('.hg-info')!.innerHTML = `<h3 class="hg-name">${esc(a.name)}</h3><p class="hg-blurb">${esc(a.blurb)}</p><dl class="hg-facts">${facts}</dl>`;
+    this.free.querySelector('.hg-count')!.textContent = `${AIRCRAFT_IDS.indexOf(a.id) + 1} of ${AIRCRAFT_IDS.length}`;
+  }
+
+  /** The part of the window the helicopter may fill, in pixels. */
+  hangarStage(): DOMRect {
+    return this.free.querySelector('.hg-stage')!.getBoundingClientRect();
+  }
+
+  private sheetOpen() {
+    return !this.free.querySelector<HTMLElement>('.hg-sheet')!.hidden;
+  }
+
+  private setSheet(open: boolean) {
+    this.free.querySelector<HTMLElement>('.hg-sheet')!.hidden = !open;
+    this.free.querySelector<HTMLElement>('.hg-room')!.inert = open;
+    this.free.querySelector<HTMLElement>(open ? '.hg-sheet [aria-pressed="true"]' : '[data-a="sheet"]')!.focus();
   }
 
   private pick(f: string, v: string) {
     const s = this.settings;
-    if (f === 'heli') s.aircraft = v as AircraftId;
-    else if (f === 'alt') s.altitudeFt = Number(v);
+    if (f === 'alt') s.altitudeFt = Number(v);
     else if (f === 'ias') s.airspeedKt = Number(v);
     else if (f === 'wind') s.wind = v as Settings['wind'];
     else if (f === 'diff') s.difficulty = v as Difficulty;
@@ -352,7 +418,7 @@ export class Screens {
   /** Light the keys that match the current settings, and update the summary and compass. */
   private syncFreeFlight() {
     const s = this.settings;
-    const cur: Record<string, string> = { heli: s.aircraft, alt: String(s.altitudeFt), ias: String(s.airspeedKt), wind: s.wind, diff: s.difficulty, time: s.time };
+    const cur: Record<string, string> = { alt: String(s.altitudeFt), ias: String(s.airspeedKt), wind: s.wind, diff: s.difficulty, time: s.time };
     for (const k of this.free.querySelectorAll<HTMLElement>('[data-a="pick"]')) k.setAttribute('aria-pressed', String(cur[k.dataset.f!] === k.dataset.v));
     // The airspeed keys keep their place but show the speeds of the chosen helicopter.
     this.free.querySelectorAll<HTMLElement>('.ias-label').forEach((el, i) => (el.textContent = `${startAirspeed({ ...s, airspeedKt: AIRSPEEDS[i] })} kt`));
@@ -601,6 +667,8 @@ export class Screens {
     this.setPopover(false);
     for (const el of this.all) el.classList.remove('visible');
     if (which) this[which].classList.add('visible');
+    if (this.sheetOpen()) this.setSheet(false);
+    this.handlers.onHangar(which === 'free' ? this.settings.aircraft : null);
   }
 
   /** The end of a Rescue run: one press away from the next, unless the board needs initials first. */

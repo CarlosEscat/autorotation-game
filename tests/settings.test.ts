@@ -11,9 +11,9 @@ describe('time of day setting', () => {
     expect(configFromSettings({ ...DEFAULT_SETTINGS, time: 'night' }).night).toBe(true);
     expect(configFromSettings(DEFAULT_SETTINGS).night).toBe(false);
   });
-  it('says night in the summary only at night', () => {
+  it('ends the summary with the time of day', () => {
     expect(flightSummary({ ...DEFAULT_SETTINGS, time: 'night' })).toMatch(/ · Night$/);
-    expect(flightSummary(DEFAULT_SETTINGS)).not.toMatch(/Night|Day/);
+    expect(flightSummary(DEFAULT_SETTINGS)).toMatch(/ · Day$/);
   });
 });
 
@@ -36,7 +36,7 @@ describe('Arcade and Realistic in Free flight', () => {
     expect(configFromSettings(normalizeSettings({ ...arcade, difficulty: 'normal' }))).toMatchObject({ airspeedKt: 75, windKt: 15 });
   });
   it('sums up only what applies', () => {
-    expect(flightSummary(DEFAULT_SETTINGS)).toBe('Trainer · 700 ft · Arcade');
-    expect(flightSummary({ ...chosen, difficulty: 'normal' })).toBe('Trainer · 700 ft · 75 kt · 15 kt from NNW · Realistic');
+    expect(flightSummary(DEFAULT_SETTINGS)).toBe('700 ft · Arcade · Day');
+    expect(flightSummary({ ...chosen, difficulty: 'normal' })).toBe('700 ft · 75 kt · 15 kt from NNW · Realistic · Day');
   });
 });

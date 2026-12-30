@@ -93,7 +93,7 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - Main keys are 104px high. Legend plus one-line description:
   - Play: "Rescue as many people as you can."
   - Training: "Guided lessons in four tiers, from first hover to checkride."
-  - Free flight: "Choose altitude, speed and wind. Land it your way."
+  - Free flight: "Choose your helicopter, altitude, speed and wind. Land it your way."
 - **Hero rule**: Play is always the hero key, with the green border and lit green lamp. The other keys stay plain with an unlit lamp.
 - Top right: two 48px keys, **Sound** (lamp green when sound is on, speaker icon with a cross when muted) and **Settings** (lamp cyan while the popover is open).
 - Removed on purpose: the "Best score / attempts" line. Do not show it on this screen.
@@ -105,10 +105,12 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - The Sound key and the Sound switch control the same value.
 
 ### 4.3 Free flight
-- Centered panel, 800px wide. Title "Free flight", back key to Main.
-- Fields, in order: **Helicopter**; **Start altitude** (three tall keys: 700 ft "Low and close to the ground", 1000 ft "Balanced", 1500 ft "Room to explore"); **Difficulty** (Arcade / Realistic); **Time of day** (Day / Night); **Airspeed** (60 / 75 / 90 kt); **Wind** (Calm / 10 kt / 15 kt, plus a small compass showing the direction, arrow dimmed when Calm).
+- Hangar view: the chosen helicopter, large and parked with its rotor still on the apron outside the airport hangar, always in daylight. The camera circles slowly, or stands still when reduced motion is on.
+- Header: back key to Main, title "Free flight", and the place in the line ("1 of 2").
+- Arrows on both sides switch helicopter and go round at the ends; so do the left and right arrow keys and a swipe. On narrow screens the arrows sit below the helicopter.
+- Panel at the bottom (at the side on short landscape screens): name, one-line description, three facts in words (Speed, Agility, Drops water), a one-line summary (e.g. "700 ft · Arcade · Day" or "1500 ft · 90 kt · 15 kt from NNW · Realistic · Day") with a **Change** key, and the **Start flight** key (green border, lit green lamp, play icon).
+- **Change** opens the "Flight settings" panel over the scene, closed by Done, Escape or a press outside it. Fields, in order: **Start altitude** (three tall keys: 700 ft "Low and close to the ground", 1000 ft "Balanced", 1500 ft "Room to explore"); **Difficulty** (Arcade / Realistic); **Time of day** (Day / Night); **Airspeed** (60 / 75 / 90 kt); **Wind** (Calm / 10 kt / 15 kt, plus a small compass showing the direction, arrow dimmed when Calm).
 - Airspeed and Wind show only while Realistic is chosen. Arcade starts in a still hover; the chosen speed and wind are kept for the next Realistic flight.
-- Footer: a one-line summary (e.g. "Trainer · 700 ft · Arcade" or "Trainer · 1500 ft · 90 kt · 15 kt from NNW · Realistic") and the **Start flight** key (green border, lit green lamp, play icon).
 - Defaults: Trainer, 700 ft, Arcade, day; 90 kt and 15 kt from NNW once Realistic is chosen. Remember the last-used values between sessions.
 - Altitude here is the **start height only**. There is no engine failure in this mode.
 - Coaching hints are not shown here; they come from the global setting.

@@ -297,6 +297,31 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 .alt-val small { font-size: 15px; color: var(--legend-2); }
 .seg-key.tall .desc { font-size: 13px; text-align: center; }
 .ff-panel { width: min(800px, 100%); }
+.panel .ff-title { margin-bottom: 20px; font-size: 26px; }
+/* Done stays in view while the settings scroll under it. */
+.hg-sheet .ff-panel { padding-bottom: 0; }
+.hg-sheet .ff-foot { position: sticky; bottom: 0; z-index: 1; justify-content: flex-end; margin-top: 0; padding: 14px 0 20px; background: var(--panel-bottom); }
+.hg-sheet .screw.bl, .hg-sheet .screw.br { display: none; }
+
+/* Hangar (Free flight): the parked helicopter fills the stage between the header and the panel. */
+.screen.free { padding: 0; background: linear-gradient(180deg, rgba(5, 6, 8, 0.6), rgba(5, 6, 8, 0) 150px); }
+.hg-room { display: flex; flex-direction: column; align-items: center; width: 100%; height: 100%; padding: calc(24px + var(--safe-t)) calc(24px + var(--safe-r)) calc(24px + var(--safe-b)) calc(24px + var(--safe-l)); }
+.hg-head { width: 100%; margin-bottom: 0; }
+.hg-count { margin-left: auto; font-size: 17px; font-weight: 700; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.hg-stage { display: flex; flex: 1; align-items: center; justify-content: space-between; width: 100%; min-height: 0; touch-action: none; }
+.key.hg-arrow { width: 60px; height: 72px; }
+.hg-arrow svg { width: 30px; height: 30px; }
+.hg-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 18px 28px; width: min(860px, 100%); flex: none; }
+.hg-info { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 28px; }
+.panel .hg-name { grid-column: 1; margin: 0; font: 700 32px/1.1 var(--menu-font); letter-spacing: 0.02em; text-transform: none; color: var(--legend); }
+.hg-blurb { grid-column: 1; margin: 0; font-size: 16px; color: var(--legend-2); }
+.hg-facts { grid-column: 2; grid-row: 1 / 3; display: flex; gap: 8px; margin: 0; }
+.hg-facts > div { min-width: 96px; padding: 10px 12px; border-radius: 8px; background: var(--well); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7); }
+.hg-facts dt { font-size: 13px; white-space: nowrap; color: var(--legend-2); }
+.hg-facts dd { margin: 4px 0 0; font-size: 18px; font-weight: 700; }
+.hg-setup { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.hg-sheet { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l)); background: rgba(5, 6, 8, 0.6); }
+.hg-sheet[hidden] { display: none; }
 .field { margin-bottom: 18px; }
 .field[hidden] { display: none; }
 .field-row { display: flex; align-items: center; gap: 14px; }
@@ -438,6 +463,21 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .screen-title { font-size: 30px; }
   .ff-foot { flex-direction: column; align-items: stretch; }
 }
+@media (max-width: 720px) {
+  .hg-room { padding: calc(16px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b)) calc(14px + var(--safe-l)); }
+  .key.hg-arrow { width: 48px; height: 60px; }
+  .hg-bar { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; }
+  .hg-info { grid-template-columns: minmax(0, 1fr); }
+  .hg-facts { grid-column: 1; grid-row: auto; margin-top: 8px; }
+  .hg-facts > div { flex: 1; min-width: 0; padding: 8px 10px; }
+  .hg-setup { justify-content: space-between; }
+}
+/* Too narrow for arrows beside the helicopter: they sit below it, within reach of both thumbs. */
+@media (max-width: 599px) {
+  .hg-sheet .alt-val { font-size: 22px; white-space: nowrap; }
+  .hg-sheet .seg-key { padding-left: 4px; padding-right: 4px; letter-spacing: 0; }
+  .hg-stage { align-items: flex-end; padding-bottom: 14px; }
+}
 /* Short landscape screens (phones): tighter panels; the bottom screws would sit mid-content once a panel scrolls. */
 @media (max-height: 640px) {
   .screw.bl, .screw.br { display: none; }
@@ -452,6 +492,21 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .sub-head { margin-bottom: 14px; }
   .seg-key.tall { min-height: 76px; }
   .alt-val { font-size: 26px; }
+  .hg-sheet .ff-foot { padding: 10px 0 12px; }
+}
+
+/* Wide but short: the hangar panel stands beside the helicopter. */
+@media (max-height: 640px) and (min-width: 600px) {
+  .hg-room { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(300px, 42%); gap: 0 14px; padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b)) calc(14px + var(--safe-l)); }
+  .hg-stage { height: 100%; }
+  .hg-bar { grid-column: 2; grid-row: 1 / 3; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px; }
+  .hg-info { grid-template-columns: minmax(0, 1fr); }
+  .panel .hg-name { font-size: 26px; }
+  .hg-facts { grid-column: 1; grid-row: auto; margin-top: 6px; gap: 6px; }
+  .hg-facts > div { flex: 1; min-width: 0; padding: 7px 8px; }
+  .hg-facts dt { font-size: 12px; }
+  .hg-facts dd { font-size: 16px; }
+  .hg-setup { justify-content: space-between; }
 }
 
 /* Wide but short: the score and keys sit beside the board, so Play again stays in view. */

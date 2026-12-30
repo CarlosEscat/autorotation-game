@@ -136,13 +136,23 @@ export interface AircraftType {
   name: string;
   /** One line for the menu. */
   blurb: string;
+  /** What sets it apart, in words, for the hangar menu. */
+  facts: Record<'Speed' | 'Agility' | 'Drops water', string>;
   spec: AircraftSpec;
 }
 
 export const AIRCRAFT_TYPES: Record<AircraftId, AircraftType> = {
-  light: { id: 'light', name: 'Trainer', blurb: 'Light and nimble two-seater', spec: AIRCRAFT },
-  heavy: { id: 'heavy', name: 'Heavy', blurb: 'Fast, powerful firefighter', spec: HEAVY },
+  light: { id: 'light', name: 'Trainer', blurb: 'Light and nimble two-seater', facts: { Speed: 'Medium', Agility: 'High', 'Drops water': 'No' }, spec: AIRCRAFT },
+  heavy: { id: 'heavy', name: 'Heavy', blurb: 'Fast, powerful firefighter', facts: { Speed: 'High', Agility: 'Low', 'Drops water': 'Yes' }, spec: HEAVY },
 };
+
+export const AIRCRAFT_IDS = Object.keys(AIRCRAFT_TYPES) as AircraftId[];
+
+/** The helicopter `by` places further along the hangar, going round at the ends. */
+export function stepAircraft(id: AircraftId, by: 1 | -1): AircraftId {
+  const n = AIRCRAFT_IDS.length;
+  return AIRCRAFT_IDS[(AIRCRAFT_IDS.indexOf(id) + by + n) % n];
+}
 
 export const diskArea = (a: AircraftSpec) => Math.PI * a.rotorRadius ** 2;
 

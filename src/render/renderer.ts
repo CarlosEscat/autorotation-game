@@ -17,8 +17,9 @@ import { buildAreaMarkers, buildClouds, buildGate, buildPad, buildObstacles, bui
 import { buildDistantMountains, buildTerrain, buildWater, groundColourAt } from './terrainMesh';
 import { GrassField, windTime } from './vegetation';
 import { pavedPatches } from './airportLayout';
+import { SHOWROOM_TILT, showroomDistance, showroomFov, showroomRoom } from './showroom';
 
-export type CameraMode = 'cockpit' | 'chase';
+export type CameraMode = 'cockpit' | 'chase' | 'showroom';
 
 const HAZE = 0xe6dcc6;
 const FOG_NEAR = 1500, FOG_FAR = 4600;
@@ -105,6 +106,10 @@ export class GameRenderer {
   private stats: StatsOverlay | null;
   private grass: GrassField;
   mode: CameraMode = 'chase';
+  /** Showroom camera: where it stands round the helicopter, rad, and the part of the window left free for it. */
+  showroomAngle = 0;
+  private showroomStage = { left: 0, top: 0, width: 1, height: 1 };
+  private showroomLimit = 0;
   /** Real shadow map under the helicopter; when off, a blob shadow is drawn instead. */
   shadows = true;
 
@@ -331,7 +336,28 @@ export class GameRenderer {
     if (!this.calm.matches) this.shakeFor = SHAKE;
   }
 
+  /** The free part of the window, px: the showroom camera centres the helicopter there. */
+  setShowroomStage(r: { left: number; top: number; width: number; height: number }) {
+    this.showroomStage = r;
+  }
+
+  private placeShowroomCamera(s: HelicopterState) {
+    const { left, top, width, height } = this.showroomStage;
+    const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
+    const focal = h / 2 / Math.tan((this.camera.fov * Math.PI) / 360);
+    this.showroomLimit ||= showroomRoom(this.world);
+    const d = Math.min(showroomDistance(s.aircraft, focal, Math.max(80, width), Math.max(80, height)), this.showroomLimit);
+    const flat = d * Math.cos(SHOWROOM_TILT);
+    // Aim at the middle of the machine, between the landing gear and the rotor hub.
+    const y = s.pos.y + (s.aircraft.hubHeight - s.aircraft.skidHeight) / 2;
+    this.camera.position.set(s.pos.x + Math.sin(this.showroomAngle) * flat, y + d * Math.sin(SHOWROOM_TILT), s.pos.z + Math.cos(this.showroomAngle) * flat);
+    this.camera.lookAt(s.pos.x, y, s.pos.z);
+    // Slide the picture so that point lands in the middle of the free area.
+    this.camera.setViewOffset(w, h, w / 2 - (left + width / 2), h / 2 - (top + height / 2), w, h);
+  }
+
   setMode(mode: CameraMode) {
+    if (mode !== 'showroom') this.camera.clearViewOffset();
     this.mode = mode;
     if (mode === 'cockpit') this.heli.eye.add(this.camera);
     else this.scene.add(this.camera);
@@ -348,7 +374,7 @@ export class GameRenderer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Portrait screens get a wider vertical FOV so the horizon stays usable.
-    this.camera.fov = h > w * 1.15 ? 88 : this.mode === 'cockpit' ? 72 : 60;
+    this.camera.fov = this.mode === 'showroom' ? showroomFov(w, h) : h > w * 1.15 ? 88 : this.mode === 'cockpit' ? 72 : 60;
     this.camera.updateProjectionMatrix();
   }
 
@@ -419,7 +445,8 @@ export class GameRenderer {
     if (cockpit) {
       this.camera.position.set(0, 0, 0);
       this.camera.rotation.set(look.pitch - 0.08, look.yaw, 0, 'YXZ');
-    } else {
+    } else if (this.mode === 'showroom') this.placeShowroomCamera(s);
+    else {
       // The chase camera stands further back from a bigger helicopter.
       const size = A.rotorRadius / AIRCRAFT.rotorRadius;
       const back = 17 * size;

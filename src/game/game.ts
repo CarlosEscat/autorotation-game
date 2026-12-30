@@ -4,8 +4,9 @@ import { RescueHud } from '../hud/rescueHud';
 import { InputManager } from '../input/input';
 import { attachKeyboard } from '../input/keyboard';
 import { TouchControls, attachLook } from '../input/touch';
-import { GameRenderer } from '../render/renderer';
-import { RPM } from '../sim/aircraft';
+import { CameraMode, GameRenderer } from '../render/renderer';
+import { parkedPose, showroomSpot } from '../render/showroom';
+import { AIRCRAFT_TYPES, AircraftId, RPM } from '../sim/aircraft';
 import { DEFAULT_SETTINGS, Screens, Settings, configFromSettings, normalizeSettings } from '../ui/screens';
 import { World, createWorld } from '../world/world';
 import { FixedStepper } from './fixedStep';
@@ -27,6 +28,8 @@ const IDLE_FRAME = 1 / 20;
  */
 const SLOW_FRAME = 1 / 28;
 const SLOW_SECONDS = 3;
+/** The hangar menu: how the helicopter is parked, where the camera starts (both rad), and how fast it goes round, rad/s. */
+const PARKED_YAW = -2.5, HANGAR_ANGLE = 1.2, HANGAR_TURN = 0.12;
 
 type GameState = 'menu' | 'flying' | 'paused' | 'results';
 
@@ -150,6 +153,9 @@ export class Game {
   private free = false;
   /** Level whose briefing is on screen, so Enter can start it. */
   private briefing: number | null = null;
+  /** What the hangar menu replaced, to put back when it closes; null while it is shut. */
+  private beforeHangar: { session: FlightSession; mode: CameraMode } | null = null;
+  private calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private lastFrame = 0;
   private lowGTimer = 0;
   /** Seconds since the scene was last drawn; behind a menu it is only redrawn every IDLE_FRAME. */
@@ -171,6 +177,7 @@ export class Game {
     this.screens = new Screens(root, this.saved.settings, {
       onPlay: () => this.startRescue(),
       onFreeFlight: (s) => this.startFreeFlight(s),
+      onHangar: (id) => (id ? this.enterHangar(id) : this.leaveHangar()),
       onHints: (on) => {
         this.saved.settings.hints = on;
         save(this.saved);
@@ -295,6 +302,34 @@ export class Game {
     this.rescueHud.setVisible(false);
   }
 
+  /** Parks a helicopter outside the hangar, in daylight and with its rotor still, for the Free flight menu. */
+  private enterHangar(id: AircraftId) {
+    if (!this.beforeHangar) {
+      this.beforeHangar = { session: this.session!, mode: this.renderer.mode };
+      this.renderer.showroomAngle = HANGAR_ANGLE;
+      this.renderer.setMode('showroom');
+    }
+    const session = new FlightSession(this.world, { ...configFromSettings({ ...this.saved.settings, difficulty: 'easy' }), aircraft: id });
+    const s = session.state, spot = showroomSpot(this.world);
+    s.pos.x = spot.x;
+    s.pos.z = spot.z;
+    const pose = parkedPose(this.world, spot, PARKED_YAW, AIRCRAFT_TYPES[id].spec);
+    s.pos.y = pose.y;
+    s.yaw = PARKED_YAW;
+    s.pitch = pose.pitch;
+    s.roll = pose.roll;
+    s.omega = 0;
+    this.session = session;
+    this.undrawn = IDLE_FRAME; // show it at once
+  }
+
+  private leaveHangar() {
+    if (!this.beforeHangar) return;
+    this.session = this.beforeHangar.session;
+    this.renderer.setMode(this.beforeHangar.mode);
+    this.beforeHangar = null;
+  }
+
   private startFreeFlight(settings: Settings) {
     this.saved.settings = settings;
     save(this.saved);
@@ -328,6 +363,7 @@ export class Game {
   }
 
   private launch(cfg: FlightConfig, targetIndex: number | null) {
+    this.leaveHangar();
     this.audio.start();
     this.commitLog();
     this.endRescue();
@@ -450,13 +486,17 @@ export class Game {
       if (this.rescue) this.updateRescue(this.rescue, session);
       if (this.level) this.updateLevel(this.level, dt);
       this.touch.sync(this.input.controls.collective);
+    } else if (this.beforeHangar) {
+      if (!this.calm.matches) this.renderer.showroomAngle += dt * HANGAR_TURN;
+      this.renderer.setShowroomStage(this.screens.hangarStage());
     } else if (this.state === 'menu') {
       // Slow orbit of the scenery behind the menu.
       session.state.yaw += dt * 0.05;
     }
 
     const s = session.state;
-    const idle = this.state === 'menu' || this.state === 'paused';
+    // The hangar camera moves close to its subject, so it needs the full frame rate unless it stands still.
+    const idle = this.beforeHangar ? this.calm.matches : this.state === 'menu' || this.state === 'paused';
     this.undrawn += dt;
     if (!idle || this.undrawn >= IDLE_FRAME) {
       this.renderer.setWaterDrop(this.state === 'flying' && session.dropping);
