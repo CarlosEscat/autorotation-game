@@ -70,9 +70,9 @@ describe('arcade flights', () => {
   });
 });
 
-describe('crashable arcade flights', () => {
+describe('unguarded arcade flights', () => {
   const forest = world.obstacles.find((o) => o.kind === 'tree' && world.obstaclesNear(o.x, o.z, 45).length === 1)!;
-  const flight = (cfg: Partial<FlightConfig>) => arcade({ crashable: true, start: MEADOW, ...cfg });
+  const flight = (cfg: Partial<FlightConfig>) => arcade({ guard: 'none', start: MEADOW, ...cfg });
 
   it('crash when flown fast into a tree, which a guarded flight climbs over', () => {
     const start = { x: forest.x, z: forest.z + 45, yaw: 0 };
@@ -123,6 +123,45 @@ describe('crashable arcade flights', () => {
     hold(g, { climb: -1 }, 25);
     hold(g, { cyclicPitch: -1 }, 2);
     expect(g.crashed).toBe(false);
+  });
+});
+
+describe('ground-guarded flights', () => {
+  // A lone tree, and a way in with no rising ground before or beyond it: a hillside would lift the helicopter over it.
+  const crown = (o: (typeof world.obstacles)[number]) => o.base + o.height * 0.7;
+  const { forest, yaw } = world.obstacles
+    .filter((o) => o.kind === 'tree' && world.obstaclesNear(o.x, o.z, 30).length === 1)
+    .flatMap((o) => Array.from({ length: 12 }, (_, k) => ({ forest: o, yaw: (k * Math.PI) / 6 })))
+    .find(({ forest: o, yaw }) => Array.from({ length: 14 }, (_, k) => 30 - k * 10).every((d) => world.heightAt(o.x + Math.sin(yaw) * d, o.z + Math.cos(yaw) * d) < crown(o) - 6))!;
+  const flight = (cfg: Partial<FlightConfig>) => arcade({ guard: 'ground', start: MEADOW, ...cfg });
+
+  it('crash when flown fast into a tree', () => {
+    const f = flight({ start: { x: forest.x + Math.sin(yaw) * 30, z: forest.z + Math.cos(yaw) * 30, yaw } });
+    f.state.pos.y = crown(forest);
+    expect(hold(f, { cyclicPitch: -1 }, 5)).toContain('crash');
+    expect(f.crashReason).toMatch(/tree/);
+  });
+
+  it('only bump when they touch a tree slowly', () => {
+    const f = flight({ start: { x: forest.x, z: forest.z - 6.8, yaw: 0 }, altitudeFt: 6 });
+    expect(hold(f, { climb: 1 }, 2)).toContain('bump');
+    expect(f.crashed).toBe(false);
+  });
+
+  it('never crash by diving at the ground or the lake', () => {
+    for (const start of [MEADOW, { x: LAKE.x, z: LAKE.z + 100, yaw: 0 }]) {
+      const f = flight({ start });
+      hold(f, { cyclicPitch: -1 }, 1);
+      hold(f, { cyclicPitch: -1, climb: -1 }, 3);
+      expect(f.crashReason).toBeNull();
+    }
+  });
+
+  it('crash in a loop begun too low', () => {
+    const f = flight({ aircraft: 'stunt', altitudeFt: 15 });
+    expect(f.startTrick('loop')).toBe(true);
+    hold(f, {}, 6);
+    expect(f.crashReason).toBe('Too low for a loop');
   });
 });
 

@@ -1,5 +1,5 @@
 import { AIRCRAFT_TYPES, AircraftId, AircraftSpec, GRAVITY, M_TO_FT, MS_TO_KT } from '../sim/aircraft';
-import { ARCADE_TUNING, ArcadeSurroundings, newArcadeMotion, stepArcade } from '../sim/arcadeModel';
+import { ARCADE_TUNING, ArcadeGuard, ArcadeSurroundings, newArcadeMotion, stepArcade } from '../sim/arcadeModel';
 import { SIM_DT, failEngine, rotorAero, stepFlight, trimmedState, updateDerived } from '../sim/flightModel';
 import { ControlInputs, FlightEnvironment, HelicopterState } from '../sim/state';
 import { DEG, Vec3, bodyAxes, clamp, hlen, scale, smoothstep, sub, v3 } from '../sim/vec';
@@ -34,8 +34,11 @@ export interface FlightConfig {
   difficulty?: Difficulty;
   /** 'arcade' flies the simple hover-when-you-let-go model; 'direct' (the default) works the real controls. */
   controls?: 'direct' | 'arcade';
-  /** Arcade flight only: hitting something fast is a crash, and nothing steers clear of it for the player. */
-  crashable?: boolean;
+  /**
+   * Arcade flight only: what it steers clear of for the player. 'full' (the default) never crashes; with 'ground',
+   * hitting a tree or a building fast is a crash; with 'none', so is flying into the ground or the water.
+   */
+  guard?: ArcadeGuard;
   /** Where the flight starts; defaults to START. `autorotating` starts already in a power-off glide. */
   start?: StartOverride;
   /** Set false to turn off easy mode's auto-cushion (the slower NR decay stays). */
@@ -291,15 +294,16 @@ export class FlightSession {
 
   /**
    * Arcade flight: no engine trouble. Obstacles shove the helicopter away, and it may land anywhere dry.
-   * Only a `crashable` flight can end in a crash, by hitting something fast.
+   * Only a flight without the full guard can end in a crash, by hitting something fast.
    */
   private stepArcadeFlight(c: ControlInputs, dt: number) {
     const s = this.state;
     const m = this.motion;
     const input = { forward: clamp(-c.cyclicPitch, -1, 1), turn: clamp(c.cyclicRoll + c.pedal, -1, 1), climb: clamp(c.climb ?? 0, -1, 1) };
+    const guard = this.config.guard ?? 'full';
     const wasLow = this.low;
     const trick = m.trick;
-    this.low = stepArcade(s, m, input, ARCADE_TUNING[this.config.aircraft ?? 'light'], this.surroundings, dt, !this.config.crashable);
+    this.low = stepArcade(s, m, input, ARCADE_TUNING[this.config.aircraft ?? 'light'], this.surroundings, dt, guard);
 
     const strike = checkObstacleStrike(s, this.world);
     if (trick) {
@@ -307,9 +311,9 @@ export class FlightSession {
       if (strike) return this.onStrike(strike);
       if (this.low || rotorTouches(s, this.surroundings.surface)) return this.crash(trick.kind === 'loop' ? 'Too low for a loop' : 'Too low for a barrel roll');
     }
-    if (this.config.crashable) {
-      // Its own speed only: the shove of an earlier bump, or climbing out of a tree, never makes a crash.
-      if (strike && Math.hypot(m.speed, Math.min(0, m.climbRate)) > SAFE_BUMP) return this.onStrike(strike);
+    // Its own speed only: the shove of an earlier bump, or climbing out of a tree, never makes a crash.
+    if (guard !== 'full' && strike && Math.hypot(m.speed, Math.min(0, m.climbRate)) > SAFE_BUMP) return this.onStrike(strike);
+    if (guard === 'none') {
       const water = this.surroundings.isWater(s.pos.x, s.pos.z);
       // Speeding up low over the water is fine; coming down on it fast is not.
       if (this.low && Math.abs(m.speed) > SAFE_TOUCH && !(water && wasLow)) {

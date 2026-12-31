@@ -39,6 +39,9 @@ export interface ArcadeSurroundings {
   topNear(x: number, z: number, radius: number): number;
 }
 
+/** What the helicopter steers clear of by itself: everything, only the ground, or nothing. */
+export type ArcadeGuard = 'full' | 'ground' | 'none';
+
 export interface ArcadeTuning {
   top: number; // m/s forward
   back: number; // m/s backward
@@ -68,8 +71,13 @@ const LOOK_AHEAD = 3; // s
 const LOOK_STEPS = 10;
 const AVOID_ABOVE = 3; // m/s; slower than this the player may set it down anywhere
 const GROUND_ROOM = 4; // m
+const GROUND_LOOK = 8; // m between two points looked at
 const OBSTACLE_ROOM = 3; // m
 const AVOID_CLIMB = 22; // m/s
+const CLIMB_ACCEL = 25; // m/s²
+// With only the ground to avoid, the faster helicopters climb harder for it, or they would skim the hillsides.
+const GROUND_CLIMB = 0.4; // share of the forward speed
+const GROUND_CLIMB_ACCEL = 60; // m/s²
 /** Without the guard, skids drag on the ground: sliding along it is no faster than this, m/s. */
 const SLIDE = 6;
 
@@ -79,14 +87,16 @@ const toward = (cur: number, target: number, step: number) => cur + clamp(target
 const ease = (rate: number, dt: number) => Math.min(1, rate * dt);
 
 /** Skid height needed to clear everything along the path of the next few seconds. */
-function clearHeight(s: HelicopterState, m: ArcadeMotion, w: ArcadeSurroundings): number {
+function clearHeight(s: HelicopterState, m: ArcadeMotion, w: ArcadeSurroundings, obstacles: boolean): number {
   const radius = s.aircraft.rotorRadius + 4;
-  const dt = LOOK_AHEAD / LOOK_STEPS;
+  // A fast helicopter would step right over a ridge, so with only the ground to avoid it looks at closer points.
+  const steps = obstacles ? LOOK_STEPS : Math.max(LOOK_STEPS, Math.ceil((Math.abs(m.speed) * LOOK_AHEAD) / GROUND_LOOK));
+  const dt = LOOK_AHEAD / steps;
   let { x, z } = s.pos;
   let yaw = s.yaw;
   let need = -Infinity;
-  for (let i = 0; i <= LOOK_STEPS; i++) {
-    need = Math.max(need, w.surface(x, z) + (i > 1 ? GROUND_ROOM : 0), w.topNear(x, z, radius) + OBSTACLE_ROOM);
+  for (let i = 0; i <= steps; i++) {
+    need = Math.max(need, w.surface(x, z) + (i > 1 ? GROUND_ROOM : 0), obstacles ? w.topNear(x, z, radius) + OBSTACLE_ROOM : -Infinity);
     yaw -= m.turnRate * dt;
     x -= Math.sin(yaw) * m.speed * dt;
     z -= Math.cos(yaw) * m.speed * dt;
@@ -126,16 +136,17 @@ function settle(s: HelicopterState, w: ArcadeSurroundings, dt: number) {
 
 /**
  * Advance the helicopter by one fixed step. Mutates `s` and `m`; returns whether it is down on the ground (or as low
- * as it goes over water). `guarded` flight climbs over whatever lies ahead and always slows down to land; without it,
- * a player who keeps pushing the stick flies into things.
+ * as it goes over water). Guarded flight climbs over what lies ahead ('ground': only the land itself) and always slows
+ * down to land; without a guard, a player who keeps pushing the stick flies into things.
  */
-export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, t: ArcadeTuning, w: ArcadeSurroundings, dt: number, guarded = true): boolean {
+export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, t: ArcadeTuning, w: ArcadeSurroundings, dt: number, guard: ArcadeGuard = 'full'): boolean {
   if (m.trick) {
     if (stepTrick(s, m, m.trick, dt)) m.trick = null;
     const down = move(s, m, w, dt, Infinity); // it may top the ceiling for a moment
     settle(s, w, dt);
     return down;
   }
+  const guarded = guard !== 'none';
   const skid = s.aircraft.skidHeight;
   const height = s.pos.y - skid - floorAt(w, s.pos.x, s.pos.z);
   const lowering = i.climb < 0;
@@ -154,12 +165,17 @@ export function stepArcade(s: HelicopterState, m: ArcadeMotion, i: ArcadeInput, 
 
   // Up and down: a slower descent close to the ground, a gentle stop at the ceiling.
   let climb = landing ? Math.max(i.climb * t.descend, -(0.8 + 0.6 * Math.max(0, height))) : i.climb * (lowering ? t.descend : t.climb);
+  let climbAccel = CLIMB_ACCEL;
   if (guarded && Math.abs(m.speed) > AVOID_ABOVE) {
-    const short = clearHeight(s, m, w) + skid - s.pos.y;
-    if (short > 0) climb = Math.max(climb, Math.min(AVOID_CLIMB, 2 * short));
+    const short = clearHeight(s, m, w, guard === 'full') + skid - s.pos.y;
+    if (short > 0) {
+      const most = guard === 'ground' ? Math.max(AVOID_CLIMB, GROUND_CLIMB * Math.abs(m.speed)) : AVOID_CLIMB;
+      climb = Math.max(climb, Math.min(most, 2 * short));
+      if (guard === 'ground') climbAccel = GROUND_CLIMB_ACCEL;
+    }
   }
   climb = Math.min(climb, CEILING - s.pos.y);
-  m.climbRate = toward(m.climbRate, climb, 25 * dt);
+  m.climbRate = toward(m.climbRate, climb, climbAccel * dt);
 
   const fade = Math.exp(-4 * dt);
   m.pushX *= fade;

@@ -76,7 +76,7 @@ export function configFromSettings(s: Settings): FlightConfig {
     failureDelay: 1e9,
     difficulty: s.difficulty,
     controls: arcade ? 'arcade' : 'direct',
-    crashable: arcade,
+    ...(arcade ? { guard: 'none' as const } : {}),
     night: s.time === 'night',
   };
 }

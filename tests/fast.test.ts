@@ -39,7 +39,7 @@ describe('the Arrow', () => {
     const m = newArcadeMotion();
     const air = { surface: () => 0, isWater: () => false, topNear: () => -Infinity };
     const go = (forward: number, seconds: number) => {
-      for (let t = 0; t < seconds; t += SIM_DT) stepArcade(s, m, { forward, turn: 0, climb: 0 }, ARCADE_TUNING.fast, air, SIM_DT, false);
+      for (let t = 0; t < seconds; t += SIM_DT) stepArcade(s, m, { forward, turn: 0, climb: 0 }, ARCADE_TUNING.fast, air, SIM_DT, 'none');
     };
     go(1, 9);
     expect(s.airspeed * MS_TO_KT).toBeCloseTo(250, 0);
