@@ -29,7 +29,24 @@ Build and serve the app over HTTPS (or `localhost`). Supported browsers then off
 
 ## Play: the Rescue run
 
-One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s). Carry up to three and drop them at the Lake Helipad. A full load is worth far more than three single trips, and every person delivered adds time. You cannot crash: hitting something costs a few seconds. The ten best runs are kept in the browser, signed with three initials, and shown after every run and under **High scores** in the menu (`src/game/highScores.ts`). The rules and all their numbers are in `src/game/rescue.ts` (`RESCUE`).
+One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s), then drop them at the Lake Helipad. A full load is worth far more than single trips, and every person delivered adds time.
+
+**Crashing ends the run.** The helicopter climbs over hills by itself, but trees, buildings and masts are yours to avoid: brushing one costs a few seconds, hitting one at speed is a crash. What you have delivered still counts. Until you have rescued your first person the game steers clear of everything for you.
+
+**Coins and goals.** Every ten points earn a coin, and three goals at a time ("Deliver 1 full load", "Score 1,500 in one run") pay 50 to 200 coins each. A finished goal gives way to the next, harder one before the following run.
+
+**The hangar** (from the menu or the results) is where coins are spent. The Trainer is free; the others differ in what they are good at:
+
+| Helicopter | Coins | Seats | For |
+| --- | --- | --- | --- |
+| Trainer | free | 3 | A bit of everything |
+| Heavy | 1,000 | 5 | Big loads, slow to turn and stop |
+| BO 105 | 2,000 | 3 | Nimble; each trick earns 5 coins, for the first ten in a run |
+| Arrow | 3,500 | 3 | Speed |
+
+Six colours cost 150 coins each, bought once for every helicopter. Training and Free flight keep all four helicopters open to everyone.
+
+The ten best runs are kept in the browser, signed with three initials, under **High scores** (`src/game/highScores.ts`). The numbers to tune are in two tables: the rules of a run in `src/game/rescue.ts` (`RESCUE`), prices and rewards in `src/game/progress.ts` (`PROGRESS`, with the goals below it).
 
 ## Controls
 
@@ -129,6 +146,8 @@ src/
     hints.ts        Contextual coaching text
     flareModel.ts   Energy-based flare and cushion below ~100 ft AGL
     levels.ts       Training levels: start overrides, objectives (goal, instructions, stars), unlocking
+    rescue.ts       RescueRun: the rules of a run, crashes, what it is remembered for
+    progress.ts     Coins, goals, helicopters and paint kept between runs
     fixedStep.ts    Frame-time → fixed-step accumulator
     game.ts         State machine, main loop, wiring (the only module that touches everything)
   input/          InputManager (single source of ControlInputs), keyboard, touch
