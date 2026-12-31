@@ -7,6 +7,7 @@ import { KEY_WORDS, Mode } from '../game/hints';
 import { MAX_STARS, RANK_TITLES, RATINGS, Requirement, Stars, formatFlightTime, nextRank, ratingsHeld, requirementsFor, totalStars } from '../game/licence';
 import { totalSeconds } from '../game/logbook';
 import { CALLSIGN_MAX, DEFAULT_NAME, NAME_MAX, Pilot, Promotion, cleanName } from '../game/pilot';
+import { GoalView } from '../game/progress';
 import { BRIEFINGS } from './briefings';
 
 export interface Settings {
@@ -164,7 +165,24 @@ export interface RescueResult {
   short: number;
   /** What the initials entry starts on. */
   initials: string;
+  /** Coins earned in this run, and all the player has. */
+  coins: number;
+  total: number;
+  /** The goals this run met, then those still open. */
+  goals: GoalView[];
+  /** The next helicopter to save for; null once every one is owned. */
+  next: { name: string; price: number } | null;
+  /** There is something new the player could buy now. */
+  affordable: boolean;
 }
+
+const num = (n: number) => n.toLocaleString('en-US');
+
+/** The goals as a list: a finished one shows what it paid, an open one how far along it is. */
+const goalList = (goals: GoalView[]) =>
+  `<ul class="goals">${goals
+    .map((g) => `<li class="${g.done ? 'done' : ''}"><span class="goal-mark" aria-label="${g.done ? 'Done' : 'Open'}">${g.done ? '✔' : '○'}</span><span class="goal-text">${esc(g.text)}</span><span class="goal-n">${g.done ? `+${g.pays}` : `${num(g.have)}/${num(g.need)}`}</span></li>`)
+    .join('')}</ul>`;
 
 /** How far a finger must travel across the hangar to bring in the next helicopter, px. */
 const SWIPE = 45;
@@ -246,6 +264,7 @@ export class Screens {
     this.buildFreeFlight();
     this.buildTutorial();
     this.pause.innerHTML = `<div class="panel small">${SCREWS}<h2>PAUSED</h2>
+      <div class="pause-goals"></div>
       <button class="btn primary" data-a="resume">Resume</button>
       <button class="btn" data-a="restart">Restart flight</button>
       <button class="btn" data-a="mute">Sound: on</button>
@@ -303,6 +322,8 @@ export class Screens {
       else if (a === 'lic-cancel') this.redrawLicence(false);
       else if (a === 'lic-save') this.saveName();
       else if (a === 'scores') this.handlers.onScores();
+      else if (a === 'board') this.showScores(this.result!.scores, this.result!.id);
+      else if (a === 'results') this.show('results');
       else if (a === 'ini-edit') this.openEntry();
       else if (a === 'ini-save') this.closeEntry(true);
       else if (a === 'ini-step') {
@@ -696,9 +717,13 @@ export class Screens {
         : 'Bring someone to the helipad to score';
     this.results.innerHTML = `<div class="panel results-panel rescue-result">${SCREWS}
       ${this.resultHead(`<div class="rr-best${place ? ' new' : ''}">${note}</div>`)}
-      <div class="rr-board">${scoreTable(r.scores, r.id)}</div>
+      <div class="rr-board rr-earned">
+        <div class="rr-coins"><span class="coin" aria-hidden="true"></span><b>+${num(r.coins)}</b> coins<span class="rr-total">${num(r.total)} in all</span></div>
+        ${goalList(r.goals)}
+        ${r.next ? `<div class="rr-next"><span>Next: ${esc(r.next.name)}</span><span>${r.total >= r.next.price ? 'Ready to buy' : `${num(r.next.price - r.total)} to go`}</span><div class="lesson-bar"><div style="width:${Math.min(100, (100 * r.total) / r.next.price)}%"></div></div></div>` : ''}
+      </div>
       <div class="rr-keys"><button class="key main hero" data-a="restart"><span class="lamp"></span><span class="legend">Play again</span><span class="desc">Enter</span></button>
-        <div class="buttons">${place ? '<button class="btn" data-a="ini-edit">Change initials</button>' : ''}<button class="btn" data-a="menu">Menu</button></div></div>
+        <div class="buttons"><button class="btn" data-a="board">High scores</button><button class="btn" data-a="menu">Menu</button></div></div>
     </div>`;
     this.show('results');
   }
@@ -743,11 +768,18 @@ export class Screens {
     else this.showRescueResult(this.result, false);
   }
 
-  showScores(scores: ScoreEntry[]) {
+  /** The goals of the run that is paused; null when it is not a Rescue run. */
+  setPauseGoals(goals: GoalView[] | null) {
+    this.pause.querySelector('.pause-goals')!.innerHTML = goals ? goalList(goals) : '';
+  }
+
+  /** From the results of a run (`run` is its row) the back key returns there, and its initials can be changed. */
+  showScores(scores: ScoreEntry[], run = '') {
     this.scores.innerHTML = `<div class="panel small scores-panel">${SCREWS}
-      <header class="sub-head">${backKey()}<h2 class="screen-title">High scores</h2></header>
+      <header class="sub-head">${run ? backKey('results', 'Back to the results') : backKey()}<h2 class="screen-title">High scores</h2></header>
       ${scores.length ? '' : '<p class="hs-empty">No scores yet. Press Play and be the first.</p>'}
-      ${scoreTable(scores)}
+      ${scoreTable(scores, run)}
+      ${run && scores.some((e) => e.id === run) ? '<div class="buttons"><button class="btn" data-a="ini-edit">Change initials</button></div>' : ''}
     </div>`;
     this.show('scores');
   }

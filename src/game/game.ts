@@ -16,6 +16,7 @@ import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
 import { Mode } from './hints';
 import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
+import { GoalView, Ledger, PROGRESS, Progress, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, settleGoals } from './progress';
 import { RESCUE, RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
 import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
@@ -56,6 +57,8 @@ interface Saved {
   /** The high score board of this device, best first, and the initials last used on it. */
   scores: ScoreEntry[];
   initials: string;
+  /** Coins, goals, helicopters and paint for Play. */
+  play: Progress;
 }
 
 interface ActiveRescue {
@@ -68,6 +71,8 @@ interface ActiveRescue {
   at: number;
   /** Seconds the crash that ended it is still watched; null otherwise. */
   crashWait: number | null;
+  /** What the run has been paid so far. */
+  ledger: Ledger;
 }
 
 interface ActiveLevel {
@@ -97,6 +102,7 @@ function load(): Saved {
     ...normalizeRescue({}),
     scores: [],
     initials: '',
+    play: newProgress(),
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -104,7 +110,8 @@ function load(): Saved {
     const parsed = JSON.parse(raw) as Partial<Saved>;
     // Older saves predate newer settings or offered other choices (70 kt, 8 kt wind): snap them onto today's.
     // The layout comes from the save alone: one without it predates the migration.
-    const saved = { ...fallback, ...parsed, settings: normalizeSettings(parsed.settings), trainingLayout: parsed.trainingLayout, pilot: normalizePilot(parsed.pilot), ...normalizeRescue(parsed), ...normalizeScores(parsed, normalizeRescue(parsed).rescueBest) };
+    const saved = { ...fallback, ...parsed, settings: normalizeSettings(parsed.settings), trainingLayout: parsed.trainingLayout, pilot: normalizePilot(parsed.pilot), ...normalizeRescue(parsed), ...normalizeScores(parsed, normalizeRescue(parsed).rescueBest), play: normalizeProgress(parsed.play) };
+    settleGoals(saved.play);
     updateRank(saved.pilot, saved.training);
     return migrateTraining(saved);
   } catch {
@@ -292,22 +299,27 @@ export class Game {
   private startRescue() {
     this.level = null;
     this.free = false;
-    const run = new RescueRun(Date.now() >>> 0);
+    // The run before this one is closed first: replacing its goals must not come before its last payment.
+    this.endRescue();
+    settleGoals(this.saved.play);
+    const run = new RescueRun(Date.now() >>> 0, this.saved.play.aircraft);
     // Read once: the rules never change in the middle of a run.
     this.launch(rescueConfig(run, !this.saved.rescuePromptsSeen), null);
     // The licence counts real flying only.
     this.recorder = null;
-    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null };
+    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null, ledger: newLedger() };
     this.rescueHud.setVisible(true);
   }
 
-  /** Keeps what the run has earned, so leaving early or losing the tab costs nothing. */
-  private bankRescue() {
-    if (!this.rescue) return;
-    const { run, id, at } = this.rescue;
+  /** Keeps what the run has earned, so leaving early or losing the tab costs nothing; returns the goals just met. */
+  private bankRescue(): GoalView[] {
+    if (!this.rescue) return [];
+    const { run, id, at, ledger } = this.rescue;
+    const met = payRun(this.saved.play, ledger, run.report());
     bankRescue(this.saved, run);
     this.saved.scores = recordScore(this.saved.scores, { id, initials: this.saved.initials, score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, at, aircraft: run.aircraft });
     save(this.saved);
+    return met;
   }
 
   /** Signs the run on the results screen, and every later one until they are changed again. */
@@ -450,6 +462,7 @@ export class Game {
     this.bankRescue();
     this.commitLog();
     this.state = 'paused';
+    this.screens.setPauseGoals(this.rescue && goalViews(this.saved.play, this.rescue.run.report()));
     this.screens.show('pause');
     this.audio.suspend();
   }
@@ -605,13 +618,23 @@ export class Game {
       return;
     }
     let over = false;
+    // Coins and goals are paid as they are earned, so the good news comes at once.
+    let earned = run.report().tricks > r.ledger.tricks;
     for (const e of run.events.splice(0)) {
       this.rescueHud.pop(e);
       if (e.type === 'pickup') this.audio.pickup();
-      else if (e.type === 'dropoff') this.audio.dropoff(e.people);
+      else if (e.type === 'dropoff') {
+        this.audio.dropoff(e.people);
+        earned = true;
+      }
       else if (e.type === 'tick') this.audio.tick();
       else if (e.type === 'over') over = true;
     }
+    if (earned)
+      for (const g of this.bankRescue()) {
+        this.rescueHud.goal(g);
+        this.audio.pickup();
+      }
     const prompt = r.prompts && this.saved.settings.hints ? r.prompts.update(session.state, run, this.input.mode) : null;
     this.rescueHud.update(run, session.state, prompt);
     this.renderer.setRescue(run.waiting, run.aboard > 0, run.hold);
@@ -635,11 +658,14 @@ export class Game {
     this.showRescueResult(this.rescue!, !this.saved.initials);
   }
 
-  private showRescueResult({ run, bestBefore, id }: ActiveRescue, ask: boolean) {
+  private showRescueResult({ run, bestBefore, id, ledger }: ActiveRescue, ask: boolean) {
     const isBest = run.score > bestBefore;
-    const { scores, initials, pilot } = this.saved;
+    const { scores, initials, pilot, play } = this.saved;
+    const next = nextAircraft(play);
     this.screens.showRescueResult(
-      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, crashReason: run.crashReason, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name) },
+      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, crashReason: run.crashReason, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name),
+        coins: ledger.coins, total: play.coins, goals: [...ledger.finished, ...goalViews(play, run.report()).filter((g) => !g.done)],
+        next: next && { name: AIRCRAFT_TYPES[next].name, price: PROGRESS.prices[next] }, affordable: canAffordNew(play) },
       ask && scores.some((e) => e.id === id),
     );
   }

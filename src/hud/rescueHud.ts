@@ -1,9 +1,11 @@
+import { GoalView } from '../game/progress';
 import { GuidePoint, RescueEvent, RescueRun } from '../game/rescue';
 import { HelicopterState } from '../sim/state';
 
 const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad: 'HELIPAD' };
 const BLOCKED = { high: 'Go lower', fast: 'Slow down' };
 const POP_SECONDS = 1.6;
+const GOAL_SECONDS = 2.5;
 
 /** Clock, score, seats and arrows of a Rescue run. Purely presentational. */
 export class RescueHud {
@@ -24,6 +26,7 @@ export class RescueHud {
       <div class="rh-guides">${guide('g0')}${guide('g1')}</div>
       <div class="rh-note" data-k="note"></div>
       <div class="rh-hold" data-k="hold"><div data-k="hold-text"></div><div class="lesson-bar"><div data-k="hold-bar"></div></div></div>
+      <div class="rh-goals" data-k="goals" aria-live="polite"></div>
       <div class="rh-pops" data-k="pops" aria-live="polite"></div>`;
     parent.appendChild(this.root);
     for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.els[e.dataset.k!] = e;
@@ -31,7 +34,10 @@ export class RescueHud {
 
   setVisible(v: boolean) {
     this.root.classList.toggle('visible', v);
-    if (!v) this.els.pops.replaceChildren();
+    if (!v) {
+      this.els.pops.replaceChildren();
+      this.els.goals.replaceChildren();
+    }
   }
 
   /** Touches the page only where something changed. */
@@ -64,6 +70,15 @@ export class RescueHud {
       this.set('hold-text', run.hold.kind === 'pad' ? 'Dropping off' : 'Climbing aboard', text);
       this.set('hold-bar', `${(run.hold.progress * 100).toFixed(0)}%`, width);
     }
+  }
+
+  /** A goal has just been met. */
+  goal(g: GoalView) {
+    const el = document.createElement('div');
+    el.className = 'rh-goal';
+    el.textContent = `✔ ${g.text}  +${g.pays}`;
+    this.els.goals.appendChild(el);
+    setTimeout(() => el.remove(), GOAL_SECONDS * 1000);
   }
 
   /** A short floating note for what just happened. */

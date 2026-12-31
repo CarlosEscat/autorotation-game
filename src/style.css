@@ -129,6 +129,8 @@ body.arcade :is(.gauge.rpm, .gauge.coll, .hud-center, .hdg, .readout[data-box='v
 .rh-hold { display: none; width: 200px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--box); font-weight: 700; font-size: 14px; text-align: center; }
 .rh-hold[data-s='on'] { display: block; }
 .rh-hold .lesson-bar > div { transition: none; }
+.rh-goals { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rh-goal { padding: 6px 14px; border: 1px solid var(--green); border-radius: 10px; background: rgba(0, 0, 0, 0.7); color: var(--green); font: 700 15px var(--font); white-space: pre-wrap; text-align: center; }
 .rh-pops { position: absolute; top: 36%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
 .rh-pop { font: 900 clamp(26px, 5vw, 44px)/1.1 var(--font); white-space: pre; -webkit-text-stroke: 1px #000; animation: rh-rise 1.6s ease-out forwards; }
 .rh-pop.good { color: var(--accent); }
@@ -152,6 +154,19 @@ body.touch .rescue-result .key .desc { display: none; }
 .panel.rescue-result { width: min(420px, 100%); }
 .rr-keys { margin-top: 14px; }
 .rr-keys .buttons .btn { flex: 1; margin: 0; white-space: nowrap; }
+/* ---------- Coins and goals ---------- */
+.coin { display: inline-block; flex: none; width: 0.95em; height: 0.95em; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe9a3, #e8b530 55%, #a87a12); box-shadow: inset 0 0 0 1.5px #a87a12; vertical-align: -0.1em; }
+.rr-coins { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+.rr-coins b { color: #ffd45e; font-size: 22px; }
+.rr-total { margin-left: auto; font-size: 14px; color: var(--legend-2); }
+.goals { margin: 10px 0 0; padding: 4px 12px; list-style: none; border-radius: 8px; background: var(--well); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7); font-size: 15px; text-align: left; }
+.goals li { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; }
+.goals .done { color: var(--lit-green); }
+.goal-text { flex: 1; }
+.goal-n { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pause-goals:not(:empty) { margin-bottom: 14px; }
+.rr-next { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 12px; font-size: 14px; color: var(--legend-2b); }
+.rr-next .lesson-bar { flex: 0 0 100%; height: 8px; }
 .hs-table { width: 100%; border-collapse: collapse; background: var(--well); border-radius: 8px; box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7); font: 700 15px/1.2 var(--menu-font); font-variant-numeric: tabular-nums; }
 .hs-table caption { padding-bottom: 8px; text-align: left; }
 .hs-table td { padding: 5px 8px; text-align: right; white-space: nowrap; }
