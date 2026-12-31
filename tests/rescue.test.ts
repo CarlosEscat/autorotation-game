@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RESCUE, RESCUE_SPOTS, RescueRun } from '../src/game/rescue';
+import { RESCUE, RESCUE_SPOTS, RescueRun, rescueConfig } from '../src/game/rescue';
 import { trimmedState } from '../src/sim/flightModel';
 import { HelicopterState } from '../src/sim/state';
 import { v3 } from '../src/sim/vec';
@@ -213,5 +213,41 @@ describe('why nobody is climbing aboard', () => {
     collect(run, 3);
     expect(after(run, over(run.waiting[0], { agl: 19 }))).toBeNull();
     expect(after(run, over(PAD, { agl: 19 }))).toBe('high');
+  });
+});
+
+describe('a crash', () => {
+  const crashed = () => {
+    const run = new RescueRun(2);
+    collect(run, 2);
+    deliver(run);
+    collect(run, 1);
+    run.events.length = 0;
+    run.crash('Main rotor struck a tree');
+    return run;
+  };
+  it('ends the run, keeps what was delivered and loses whoever was aboard', () => {
+    const run = crashed();
+    expect([run.score, run.rescued, run.aboard, run.over, run.ended, run.crashReason]).toEqual([250, 2, 0, true, 'crash', 'Main rotor struck a tree']);
+    expect(run.events).toEqual([{ type: 'over' }]);
+  });
+  it('is final', () => {
+    const run = crashed();
+    run.events.length = 0;
+    const left = run.timeLeft;
+    run.crash('again');
+    expect(deliver(run)).toEqual([]);
+    expect([run.timeLeft, run.crashReason, run.score]).toEqual([left, 'Main rotor struck a tree', 250]);
+  });
+  it('cannot follow the end of the clock', () => {
+    const run = new RescueRun(1);
+    expect(run.ended).toBeNull();
+    wait(run, over(FAR), 91);
+    run.crash('late');
+    expect([run.ended, run.crashReason, run.events]).toEqual(['time', null, []]);
+  });
+  it('is only possible once the player is past the protected runs', () => {
+    expect(rescueConfig(new RescueRun(1), true).guard).toBe('full');
+    expect(rescueConfig(new RescueRun(1), false).guard).toBe('ground');
   });
 });

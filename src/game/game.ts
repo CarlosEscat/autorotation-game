@@ -16,7 +16,7 @@ import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
 import { Mode } from './hints';
 import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
-import { RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
+import { RESCUE, RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
 import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
 
@@ -30,6 +30,8 @@ const CRASH_WATCH = 3.4;
  */
 const SLOW_FRAME = 1 / 28;
 const SLOW_SECONDS = 3;
+/** Presses this soon after a run's results appear were meant for the flight, ms. */
+const RESULTS_GRACE = 600;
 /** The hangar menu: how the helicopter is parked, where the camera starts (both rad), and how fast it goes round, rad/s. */
 const PARKED_YAW = -2.5, HANGAR_ANGLE = 1.2, HANGAR_TURN = 0.12;
 
@@ -64,6 +66,8 @@ interface ActiveRescue {
   /** Names this run on the high score board, and when it began. */
   id: string;
   at: number;
+  /** Seconds the crash that ended it is still watched; null otherwise. */
+  crashWait: number | null;
 }
 
 interface ActiveLevel {
@@ -171,6 +175,8 @@ export class Game {
   private recorder: LogRecorder | null = null;
   /** The promotion panel is up: Enter and R close it instead of acting on the screen beneath. */
   private promotionOpen = false;
+  /** When a run's results appeared, by `performance.now()`. */
+  private resultsAt = -Infinity;
 
   constructor(root: HTMLElement) {
     this.renderer = new GameRenderer(root, this.world);
@@ -189,7 +195,7 @@ export class Game {
         this.screens.setHints(on);
       },
       onResume: () => this.resume(),
-      onRestart: () => this.restart(),
+      onRestart: () => this.tooSoon() || this.restart(),
       onMenu: () => this.toMenu(),
       onTraining: () => this.toTraining(),
       onMute: () => this.toggleMute(),
@@ -216,6 +222,8 @@ export class Game {
     if (coarse) this.input.mode = 'touch';
     window.addEventListener('touchstart', () => (this.input.mode = 'touch'), { passive: true });
 
+    // A press, not a release: letting go of the stick after a crash must not cut the explosion short.
+    window.addEventListener('pointerdown', () => this.skipCrash(), true);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'flying') this.pause();
     });
@@ -246,12 +254,13 @@ export class Game {
     i.on('pause', () => (this.state === 'flying' ? this.pause() : this.state === 'paused' ? this.resume() : undefined));
     i.on('restart', () => {
       if (this.promotionOpen) return this.promotionSeen();
+      if (this.skipCrash() || this.tooSoon()) return;
       if (this.state === 'results' || this.state === 'paused') this.restart();
     });
     i.on('confirm', () => {
       if (this.promotionOpen) return this.promotionSeen();
       if (this.state === 'menu' && this.briefing !== null) return this.startLevel(this.briefing);
-      if (this.state !== 'results') return;
+      if (this.skipCrash() || this.tooSoon() || this.state !== 'results') return;
       const l = this.level;
       const next = l && l.status.state === 'passed' ? nextLevelIndex(l.index) : null;
       if (next !== null) this.toBriefing(next);
@@ -282,10 +291,11 @@ export class Game {
     this.level = null;
     this.free = false;
     const run = new RescueRun(Date.now() >>> 0);
-    this.launch(rescueConfig(run), null);
+    // Read once: the rules never change in the middle of a run.
+    this.launch(rescueConfig(run, !this.saved.rescuePromptsSeen), null);
     // The licence counts real flying only.
     this.recorder = null;
-    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now() };
+    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null };
     this.rescueHud.setVisible(true);
   }
 
@@ -433,6 +443,7 @@ export class Game {
   }
 
   private pause() {
+    if (this.rescue?.run.over) return;
     this.bankRescue();
     this.commitLog();
     this.state = 'paused';
@@ -498,7 +509,7 @@ export class Game {
         }
       }
       this.handleEvents(session);
-      if (this.rescue) this.updateRescue(this.rescue, session);
+      if (this.rescue) this.updateRescue(this.rescue, session, dt);
       if (this.level) this.updateLevel(this.level, dt);
       this.touch.sync(this.input.controls.collective);
     } else if (this.beforeHangar) {
@@ -560,6 +571,7 @@ export class Game {
       run.bump();
       this.bumped(session);
     }
+    if (session.crashed) run.crash(session.crashReason ?? 'Crashed');
     run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb), dt);
   }
 
@@ -570,8 +582,23 @@ export class Game {
     this.audio.impact(0.25);
   }
 
-  private updateRescue(r: ActiveRescue, session: FlightSession) {
+  /** Ends the wait after a crash; returns whether there was one. */
+  private skipCrash(): boolean {
+    if (this.state !== 'flying' || this.rescue?.crashWait == null) return false;
+    this.rescue.crashWait = 0;
+    return true;
+  }
+
+  private tooSoon() {
+    return this.state === 'results' && performance.now() - this.resultsAt < RESULTS_GRACE;
+  }
+
+  private updateRescue(r: ActiveRescue, session: FlightSession, dt: number) {
     const { run } = r;
+    if (r.crashWait !== null) {
+      if ((r.crashWait -= dt) <= 0) this.finishRescue(r);
+      return;
+    }
     let over = false;
     for (const e of run.events.splice(0)) {
       this.rescueHud.pop(e);
@@ -583,17 +610,23 @@ export class Game {
     const prompt = r.prompts && this.saved.settings.hints ? r.prompts.update(session.state, run, this.input.mode) : null;
     this.rescueHud.update(run, session.state, prompt);
     this.renderer.setRescue(run.waiting, run.aboard > 0, run.hold);
-    if (over) this.finishRescue(r);
+    if (!over) return;
+    if (run.ended !== 'crash') return this.finishRescue(r);
+    this.bankRescue();
+    r.crashWait = RESCUE.crashSeconds;
+    this.rescueHud.setVisible(false);
+    this.touch.setVisible(false);
   }
 
   private finishRescue({ run, bestBefore }: ActiveRescue) {
     const isBest = run.score > bestBefore;
     this.bankRescue();
     this.state = 'results';
+    this.resultsAt = performance.now();
     this.touch.setVisible(false);
     this.rescueHud.setVisible(false);
     if (isBest) this.audio.fanfare();
-    else this.audio.timeUp();
+    else if (run.ended === 'time') this.audio.timeUp();
     this.showRescueResult(this.rescue!, !this.saved.initials);
   }
 
@@ -601,7 +634,7 @@ export class Game {
     const isBest = run.score > bestBefore;
     const { scores, initials, pilot } = this.saved;
     this.screens.showRescueResult(
-      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name) },
+      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, crashReason: run.crashReason, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name) },
       ask && scores.some((e) => e.id === id),
     );
   }

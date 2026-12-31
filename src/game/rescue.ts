@@ -24,6 +24,8 @@ export const RESCUE = {
   shrinkEvery: 3,
   minSeconds: 4,
   bumpSeconds: 3,
+  /** How long a crash is watched before the results, s. */
+  crashSeconds: 2,
 } as const;
 
 /** Height above the lake at the start of a run, m. */
@@ -68,9 +70,13 @@ export interface GuidePoint {
 type Point = { x: number; z: number };
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** The flight a run is flown in: the light helicopter on the arcade model, by day. */
-export const rescueConfig = (run: RescueRun): FlightConfig => ({
+/**
+ * The flight a run is flown in: the light helicopter on the arcade model, by day. A protected run, for players who
+ * have not rescued anyone yet, steers clear of everything and cannot crash.
+ */
+export const rescueConfig = (run: RescueRun, protectedRun: boolean): FlightConfig => ({
   controls: 'arcade',
+  guard: protectedRun ? 'full' : 'ground',
   difficulty: 'easy',
   freeFlight: true,
   failureDelay: 1e9,
@@ -89,6 +95,9 @@ export class RescueRun {
   /** The clock starts with the player's first input. */
   started = false;
   over = false;
+  /** What ended the run; null while it is under way. */
+  ended: 'time' | 'crash' | null = null;
+  crashReason: string | null = null;
   score = 0;
   rescued = 0;
   bestLoad = 0;
@@ -136,13 +145,26 @@ export class RescueRun {
       if (left < before && left < TICKS) this.events.push({ type: 'tick' });
       if (this.timeLeft <= 1e-9) {
         this.timeLeft = 0;
-        this.over = true;
-        this.hold = null;
-        this.events.push({ type: 'over' });
+        this.end('time');
         return;
       }
     }
     this.stepHold(s, dt);
+  }
+
+  private end(how: 'time' | 'crash') {
+    this.over = true;
+    this.ended = how;
+    this.hold = null;
+    this.events.push({ type: 'over' });
+  }
+
+  /** The helicopter is lost, and with it the points for anyone still aboard. */
+  crash(reason: string): void {
+    if (this.over) return;
+    this.crashReason = reason;
+    this.aboard = 0;
+    this.end('crash');
   }
 
   private stepHold(s: HelicopterState, dt: number) {
@@ -190,7 +212,7 @@ export class RescueRun {
     this.events.push({ type: 'dropoff', people, points, seconds });
   }
 
-  /** The helicopter hit something: it costs time, never the run itself. */
+  /** The helicopter touched something: it costs time, never the run itself. */
   bump(): void {
     if (this.over) return;
     this.timeLeft = Math.max(0, this.timeLeft - RESCUE.bumpSeconds);

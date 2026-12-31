@@ -154,6 +154,8 @@ export interface RescueResult {
   score: number;
   rescued: number;
   bestLoad: number;
+  /** What it hit, when a crash ended the run. */
+  crashReason: string | null;
   isBest: boolean;
   /** This run's row on the board; no such row when it did not make it. */
   id: string;
@@ -703,7 +705,7 @@ export class Screens {
 
   private resultHead(extra: string) {
     const r = this.result!;
-    return `<div class="rr-head"><div class="lvl-num">Time's up</div><div class="rr-score">${r.score.toLocaleString('en-US')}</div>${extra}
+    return `<div class="rr-head"><div class="lvl-num${r.crashReason ? ' crashed' : ''}">${r.crashReason ? 'Crashed' : "Time's up"}</div>${r.crashReason ? `<div class="rr-reason">${esc(r.crashReason)}</div>` : ''}<div class="rr-score">${r.score.toLocaleString('en-US')}</div>${extra}
       <div class="rr-facts">Rescued ${r.rescued} · Best load ${r.bestLoad}</div></div>`;
   }
 

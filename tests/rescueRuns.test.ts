@@ -9,7 +9,7 @@ const world = createWorld();
 
 function play(seed: number, skill: number, load: number) {
   const run = new RescueRun(seed);
-  const flight = new FlightSession(world, rescueConfig(run));
+  const flight = new FlightSession(world, rescueConfig(run, true));
   const bot = rescueBot(skill, load);
   while (!run.over && flight.state.time < 900) {
     flight.step(bot(flight.state, run, SIM_DT), SIM_DT);
@@ -21,7 +21,7 @@ function play(seed: number, skill: number, load: number) {
 
 describe('whole rescue runs', () => {
   it('starts hovering over the lake at the start height', () => {
-    const f = new FlightSession(world, rescueConfig(new RescueRun(1)));
+    const f = new FlightSession(world, rescueConfig(new RescueRun(1), true));
     expect(f.state.agl).toBeCloseTo(RESCUE_START_AGL, 1);
     expect(f.arcade).toBe(true);
   });

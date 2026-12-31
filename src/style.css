@@ -146,6 +146,8 @@ body.touch .rescue-result .key .desc { display: none; }
 .rr-best { margin: 6px 0 14px; font: 700 16px var(--menu-font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--legend-2b); }
 .rr-best.new { color: var(--lit-green); }
 .rr-best { margin-bottom: 6px; }
+.lvl-num.crashed { color: var(--red); }
+.rr-reason { font-size: 14px; color: var(--legend-2); }
 .rr-facts { margin-bottom: 12px; font-size: 14px; color: var(--legend-2); }
 .panel.rescue-result { width: min(420px, 100%); }
 .rr-keys { margin-top: 14px; }
