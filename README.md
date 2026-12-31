@@ -31,7 +31,7 @@ Build and serve the app over HTTPS (or `localhost`). Supported browsers then off
 
 One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s), then drop them at the Lake Helipad. A full load is worth far more than single trips, and every person delivered adds time.
 
-**Crashing ends the run.** The helicopter climbs over hills by itself, but trees, buildings and masts are yours to avoid: brushing one costs a few seconds, hitting one at speed is a crash. What you have delivered still counts. Until you have rescued your first person the game steers clear of everything for you.
+**Crashing ends the run.** The helicopter climbs over hills by itself, but trees, buildings and masts are yours to avoid: brushing one costs a few seconds, hitting one at speed is a crash. What you have delivered still counts. Until you have rescued your first person the game steers clear of everything for you; the first run after that warns you that crashes count.
 
 **Coins and goals.** Every ten points earn a coin, and three goals at a time ("Deliver 1 full load", "Score 1,500 in one run") pay 50 to 200 coins each. A finished goal gives way to the next, harder one before the following run.
 
@@ -44,7 +44,7 @@ One press on **Play** starts a run: 90 seconds on the clock, which begins at you
 | BO 105 | 2,000 | 3 | Nimble; each trick earns 5 coins, for the first ten in a run |
 | Arrow | 3,500 | 3 | Speed |
 
-Six colours cost 150 coins each, bought once for every helicopter. Training and Free flight keep all four helicopters open to everyone.
+Six colours cost 150 coins each, bought once for every helicopter. Paint shows in Play and Free flight; lessons keep the original colours. Free flight keeps all four helicopters open to everyone, for nothing.
 
 The ten best runs are kept in the browser, signed with three initials, under **High scores** (`src/game/highScores.ts`). The numbers to tune are in two tables: the rules of a run in `src/game/rescue.ts` (`RESCUE`), prices and rewards in `src/game/progress.ts` (`PROGRESS`, with the goals below it).
 
@@ -60,7 +60,7 @@ Let go of everything and the helicopter stops and hovers.
 | **← / →** | Turn left / right |
 | **W / S** | Go up / down |
 | **A / D** | Turn on the spot (optional) |
-| **Space** | Drop water (heavy helicopter) |
+| **Space** | Drop water (Heavy, in Free flight only) |
 | **Q / E** | Barrel roll left / right (BO 105) |
 | **F** | Loop (BO 105) |
 
@@ -115,15 +115,15 @@ Each level shows step-by-step instructions, ends as soon as its goal is met or f
 
 Levels and tiers are data in `src/game/levels.ts`: `TIERS` lists the menu sections, and each level names its `tier`. A tier's lessons are numbered in list order, so a new lesson is one entry in the list plus a briefing in `src/ui/briefings.ts`. Stars are saved by level id, so moving a level keeps them. When the order changes, bump `TRAINING_LAYOUT` and add the old order to `OLD_LAYOUTS`: on load, every level a save had open under an older order stays open.
 
-## Fly around
+## Free flight
 
-**Fly around** in the menu is free flight with the menu's altitude, airspeed and wind: the engine never fails and there is no score. Land anywhere gently and you rest on the skids; raise the collective to take off again. A crash ends the flight with **Restart** or **Exit to menu**.
+**Free flight** in the menu opens a hangar where you pick a helicopter and the flight settings: the engine never fails and there is no score. Land anywhere gently and you rest on the skids; raise the collective to take off again. A crash ends the flight with **Restart** or **Exit to menu**.
 
 The hangar has four helicopters, defined in `src/sim/aircraft.ts`: the light **Trainer**, the **Heavy** firefighter, the **Arrow**, the fastest at about 250 kt, and the **BO 105**, which does tricks. The Arrow has the shape of an experimental high-speed compound helicopter (two stacked rotors turning opposite ways and a pusher propeller), but flies on the same model as the others: its propeller is only for looks, and its speed comes from low drag and high power. It has its own cockpit (`src/render/fastCockpit.ts`), a round tub under a bubble canopy; the others share one.
 
 The **BO 105** can fly upside down. In Arcade one press flies a whole barrel roll or loop (`src/sim/tricks.ts`); a loop comes out about 40 ft lower, so it needs room below. In Realistic its stick sets how fast it turns instead of how far it leans (`stepFreeAttitude` in `src/sim/flightModel.ts`), so you fly the roll or loop yourself: pull the nose up a little before a roll, and start a loop fast and at least 500 ft up. Near level, letting go of the stick levels the bank.
 
-**Crashes** (Free flight and Training, never **Play**) blow the helicopter up: a fireball, the tail boom, blades and shards thrown clear, then a burning wreck with a smoke column. A break-up in the air falls burning and explodes again on the ground; the lake swallows the wreck in a column of spray. With reduced motion set on the device there is no flash, slow motion, camera shake or circling (`src/render/crashFx.ts`).
+**Crashes** blow the helicopter up: a fireball, the tail boom, blades and shards thrown clear, then a burning wreck with a smoke column. A break-up in the air falls burning and explodes again on the ground; the lake swallows the wreck in a column of spray. With reduced motion set on the device there is no flash, slow motion, camera shake or circling (`src/render/crashFx.ts`).
 
 ## Architecture
 
@@ -154,7 +154,7 @@ src/
   render/         Three.js scene, cockpit and helicopter model, terrain/tree meshes
                   night.ts: moonlit sky and glowing lights; heliLights.ts: position lights, beacon, landing light
   hud/            HTML/CSS HUD overlay
-  ui/             Menu, tutorial, pause and results screens
+  ui/             Menu, hangars, tutorial, pause and results screens
   audio/          Procedural WebAudio (rotor, horns, impacts)
 public/           manifest.webmanifest, sw.js, icons
 tests/            Vitest: flight-model cause/effect, full scripted attempts, training levels
