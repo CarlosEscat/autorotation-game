@@ -6,7 +6,7 @@ import { attachKeyboard } from '../input/keyboard';
 import { TouchControls, attachLook } from '../input/touch';
 import { CameraMode, GameRenderer } from '../render/renderer';
 import { parkedPose, showroomSpot } from '../render/showroom';
-import { AIRCRAFT_TYPES, AircraftId, RPM } from '../sim/aircraft';
+import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, RPM } from '../sim/aircraft';
 import { DEFAULT_SETTINGS, Screens, Settings, configFromSettings, fromAirport, normalizeSettings } from '../ui/screens';
 import { World, createWorld } from '../world/world';
 import { FixedStepper } from './fixedStep';
@@ -16,7 +16,7 @@ import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
 import { Mode } from './hints';
 import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
-import { GoalView, Ledger, PROGRESS, Progress, buyAircraft, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, selectAircraft, settleGoals } from './progress';
+import { GoalView, Ledger, PROGRESS, Progress, buyAircraft, buyColour, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, selectAircraft, setPaint, settleGoals } from './progress';
 import { RESCUE, RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
 import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
@@ -232,6 +232,23 @@ export class Game {
           this.audio.fanfare();
           return true;
         },
+        onTryPaint: (id, c) => {
+          this.renderer.setPaint(id, c);
+          this.undrawn = IDLE_FRAME;
+        },
+        onBuyPaint: (c) => {
+          if (!buyColour(this.saved.play, c)) return false;
+          save(this.saved);
+          this.audio.start();
+          this.audio.fanfare();
+          return true;
+        },
+        onUsePaint: (id, c) => {
+          setPaint(this.saved.play, id, c);
+          save(this.saved);
+          this.paintAll();
+          this.undrawn = IDLE_FRAME;
+        },
         onPlay: (id) => {
           selectAircraft(this.saved.play, id);
           save(this.saved);
@@ -360,7 +377,13 @@ export class Game {
   }
 
   /** Parks a helicopter outside the hangar, in daylight and with its rotor still, for the Free flight menu. */
+  /** Every helicopter in the colour the player gave it, or in its own; this also drops a colour that was only tried on. */
+  private paintAll(own = false) {
+    for (const id of AIRCRAFT_IDS) this.renderer.setPaint(id, own ? null : (this.saved.play.paint[id] ?? null));
+  }
+
   private enterHangar(id: AircraftId) {
+    this.paintAll();
     if (!this.beforeHangar) {
       this.beforeHangar = { session: this.session!, mode: this.renderer.mode };
       this.renderer.showroomAngle = HANGAR_ANGLE;
@@ -382,6 +405,7 @@ export class Game {
 
   private leaveHangar() {
     if (!this.beforeHangar) return;
+    this.paintAll();
     this.session = this.beforeHangar.session;
     this.renderer.setMode(this.beforeHangar.mode);
     this.beforeHangar = null;
@@ -403,6 +427,7 @@ export class Game {
     const objective = def.makeObjective(this.world);
     const target = def.target === null ? null : this.world.areas.findIndex((a) => a.id === def.target);
     this.launch(def.config, target);
+    this.paintAll(true); // lessons are flown in the original colours
     this.renderer.setPads(def.pads ?? []);
     const status = objective.update(this.levelContext(), 0);
     this.level = { index, def, objective, status, endIn: null };
@@ -421,6 +446,7 @@ export class Game {
 
   private launch(cfg: FlightConfig, targetIndex: number | null) {
     this.leaveHangar();
+    this.paintAll();
     this.audio.start();
     this.commitLog();
     this.endRescue();
@@ -508,6 +534,7 @@ export class Game {
   }
 
   private toMenu() {
+    this.paintAll();
     this.commitLog();
     this.endRescue();
     this.recorder = null;

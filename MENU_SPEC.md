@@ -148,6 +148,8 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - It opens on the helicopter chosen for Play. Arrows, arrow keys or a swipe bring in the others; the scene behind shows the one on show. Facts: Seats, Speed, Agility.
 - Owned: the main key is **Play**, which also makes it the choice for Play. Not owned: a bar with what is still missing, and the price on the main key, disabled while there are too few coins.
 - Buying takes two presses: the first turns the price into "Buy for 1,000?", the second buys. Another helicopter, or 4 s without a press, turns it back. Two presses within 0.35 s count as one.
+- Paint: seven swatches, the helicopter's own colour first. A colour with a coin in its corner is not bought yet. Pressing an owned colour puts it on for good. Pressing another shows it on the model and turns the main key into "Paint: 150", bought with the same two presses. Another helicopter, leaving, or pressing the current colour again drops a colour that was only tried on.
+- A colour is bought once for every helicopter and chosen for each. It shows in Play and Free flight; lessons keep the original colours.
 - Free flight's hangar is separate: every helicopter is open there, for nothing.
 
 ## 5. State and data

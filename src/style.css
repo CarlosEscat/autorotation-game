@@ -350,6 +350,13 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 .hg-facts dd { margin: 4px 0 0; font-size: 18px; font-weight: 700; }
 .hg-setup { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .hg-coins { font-size: 20px; font-weight: 700; color: #ffd45e; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.hg-paint { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.hg-paint-name { margin-right: 6px; font-size: 16px; color: var(--legend-2); }
+.swatch { position: relative; flex: 0 1 40px; min-width: 0; height: 40px; padding: 0; border: 2px solid rgba(255, 255, 255, 0.28); border-radius: 8px; background: var(--c); cursor: pointer; touch-action: manipulation; }
+.swatch:focus-visible { outline: 3px solid var(--lit-cyan); outline-offset: 3px; }
+.swatch[aria-pressed='true'] { border-color: var(--legend); box-shadow: 0 0 0 2px var(--lit-green); }
+/* Not bought yet: a coin in the corner. */
+.swatch.unowned::after { content: ''; position: absolute; right: -4px; bottom: -4px; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe9a3, #e8b530 55%, #a87a12); box-shadow: 0 0 0 1.5px #1c1e20; }
 .hg-saving { min-width: 0; font-size: 16px; color: var(--legend-2b); }
 .hg-saving .lesson-bar { height: 8px; }
 .play-hangar .key.go { min-width: 200px; }
@@ -533,7 +540,7 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 }
 
 /* Wide but short: the hangar panel stands beside the helicopter. */
-@media (max-height: 640px) and (min-width: 600px) {
+@media (max-height: 640px) and (min-width: 540px) {
   .hg-room { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(300px, 42%); gap: 0 14px; padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b)) calc(14px + var(--safe-l)); }
   .hg-stage { height: 100%; }
   .hg-bar { grid-column: 2; grid-row: 1 / 3; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 18px; }
@@ -544,6 +551,17 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .hg-facts dt { font-size: 12px; }
   .hg-facts dd { font-size: 16px; }
   .hg-setup { justify-content: space-between; }
+}
+
+/* The smallest phones: the hangar keeps its prices and keys in view. */
+@media (max-width: 359px) {
+  .play-hangar .hg-count, .hg-paint-name { display: none; }
+}
+@media (max-height: 380px) and (min-width: 540px) {
+  .play-hangar .hg-bar { gap: 8px; padding: 12px 14px; }
+  .play-hangar :is(.hg-blurb, .hg-paint-name) { display: none; }
+  .play-hangar .hg-count { display: none; }
+  .play-hangar .swatch { height: 34px; }
 }
 
 /* Wide but short: the score and keys sit beside the board, so Play again stays in view. */

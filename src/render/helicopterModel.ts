@@ -55,11 +55,13 @@ export interface HelicopterModel {
 /** Paint for every helicopter: glossy, lit by the sky's environment map, with baked occlusion in the vertices. */
 export const HELI = {
   red: paint(PALETTE.paintRed, 0.36, 0.05, { vertexColors: true }),
-  redHeavy: paint(PALETTE.paintRedHeavy, 0.4, 0.05, { vertexColors: true }),
+  // The four bodies are copies of their own, because players repaint them (see bodyPaint.ts).
+  redLight: paint(PALETTE.paintRed, 0.36, 0.05, { vertexColors: true }).clone(),
+  redHeavy: paint(PALETTE.paintRedHeavy, 0.4, 0.05, { vertexColors: true }).clone(),
   white: paint(PALETTE.paintWhite, 0.4, 0.05, { vertexColors: true }),
   yellow: paint(PALETTE.paintYellow, 0.45, 0.05, { vertexColors: true }),
-  blue: paint(PALETTE.paintBlue, 0.3, 0.15, { vertexColors: true }),
-  navy: paint(PALETTE.paintNavy, 0.25, 0.2, { vertexColors: true }),
+  blue: paint(PALETTE.paintBlue, 0.3, 0.15, { vertexColors: true }).clone(),
+  navy: paint(PALETTE.paintNavy, 0.25, 0.2, { vertexColors: true }).clone(),
   silver: paint(PALETTE.paintSilver, 0.3, 0.55, { vertexColors: true }),
   trim: paint(PALETTE.trim, 0.55, 0.3, { vertexColors: true }),
   trimHeavy: paint(PALETTE.trimHeavy, 0.55, 0.3, { vertexColors: true }),
@@ -103,7 +105,7 @@ export function tailRotorBlades(span: number, chord: number, thickness: number, 
 /** The light trainer's airframe; returns the group and its tail rotor. */
 function buildLightExterior(): { exterior: THREE.Group; tailRotor: THREE.Group } {
   const A = AIRCRAFT;
-  const { red, white, trim, glass } = HELI;
+  const { redLight: red, white, trim, glass } = HELI;
   const parts = new THREE.Group();
 
   // Cabin: a smooth lathed teardrop, slightly narrower than tall.
@@ -284,7 +286,7 @@ function buildCockpit(): Cockpit {
   return { cockpit, cyclic, collective, eye };
 }
 
-const EXTERIORS: Record<AircraftId, (A: AircraftSpec) => Airframe> = {
+export const EXTERIORS: Record<AircraftId, (A: AircraftSpec) => Airframe> = {
   light: buildLightExterior,
   heavy: buildHeavyExterior,
   fast: buildFastExterior,

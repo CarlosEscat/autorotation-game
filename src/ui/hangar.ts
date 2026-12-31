@@ -1,5 +1,6 @@
-import { PROGRESS, Progress, nextAircraft } from '../game/progress';
+import { COLOUR_IDS, ColourId, PROGRESS, Progress, nextAircraft } from '../game/progress';
 import { RESCUE } from '../game/rescue';
+import { BODY_COLOURS, PAINTS } from '../render/materials';
 import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, stepAircraft } from '../sim/aircraft';
 import { SCREWS, attachSwipe, backKey, coin, esc, hangarArrow, num, screen } from './parts';
 
@@ -9,6 +10,12 @@ export interface HangarHandlers {
   /** Returns whether it was bought. */
   onBuy(id: AircraftId): boolean;
   onPlay(id: AircraftId): void;
+  /** Show a colour on the model without keeping it; null is the helicopter's own. */
+  onTryPaint(id: AircraftId, c: ColourId | null): void;
+  /** Returns whether it was bought. */
+  onBuyPaint(c: ColourId): boolean;
+  /** Paint this helicopter in a colour that is owned; null is its own. */
+  onUsePaint(id: AircraftId, c: ColourId | null): void;
 }
 
 /** What each helicopter is for in a Rescue run. */
@@ -18,8 +25,14 @@ const PURPOSE: Record<AircraftId, string> = {
   fast: 'The fastest by far, and the easiest to crash',
   stunt: 'Nimble, and earns coins for tricks',
 };
+/** The swatches, the helicopter's own colour first. */
+const SWATCHES: (ColourId | null)[] = [null, ...COLOUR_IDS];
+const colourName = (c: ColourId | null) => (c ? c[0].toUpperCase() + c.slice(1) : 'Original colour');
+
 /** Seconds a price stays armed after the first press. */
 const CONFIRM_SECONDS = 4;
+/** A colour number as CSS writes it. */
+const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 /** Two presses closer than this are one nervous press, ms. */
 const DOUBLE_PRESS = 350;
 
@@ -28,6 +41,8 @@ export class PlayHangar {
   readonly root: HTMLElement;
   private progress: Progress | null = null;
   private id: AircraftId = 'light';
+  /** A colour on the model that is not bought yet. */
+  private tried: ColourId | null = null;
   /** The next press on the main key buys. */
   private armed = false;
   private disarm = 0;
@@ -43,6 +58,7 @@ export class PlayHangar {
         <div class="hg-stage">${hangarArrow(-1)}${hangarArrow(1)}</div>
         <div class="panel hg-bar">${SCREWS}
           <div class="hg-info" aria-live="polite" aria-atomic="true"></div>
+          <div class="hg-paint" role="group" aria-label="Paint"><span class="hg-paint-name" aria-hidden="true">Paint</span>${SWATCHES.map((c, i) => `<button class="swatch" data-h="paint" data-i="${i}" style="--c:${c ? css(PAINTS[c]) : ''}"></button>`).join('')}</div>
           <div class="hg-saving"></div>
           <button class="key go" data-h="main"><span class="lamp"></span><span class="legend"></span></button>
           <div class="sr-only" role="status"></div>
@@ -53,6 +69,7 @@ export class PlayHangar {
       const el = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-h]');
       if (!el || el.disabled) return;
       if (el.dataset.h === 'arrow') this.step(el.dataset.by === '1' ? 1 : -1);
+      else if (el.dataset.h === 'paint') this.pick(SWATCHES[Number(el.dataset.i)]);
       else this.press();
     });
   }
@@ -74,6 +91,7 @@ export class PlayHangar {
   show(p: Progress) {
     this.progress = p;
     this.id = p.aircraft;
+    this.tried = null;
     this.pressedAt = -Infinity;
     this.sync();
   }
@@ -90,8 +108,19 @@ export class PlayHangar {
 
   private step(by: 1 | -1) {
     this.id = stepAircraft(this.id, by);
+    this.tried = null;
     this.sync();
     this.handlers.onLook(this.id);
+  }
+
+  /** A swatch was pressed: an owned colour goes on for good, another is only tried on. */
+  private pick(c: ColourId | null) {
+    const owned = c === null || this.progress!.colours.includes(c);
+    this.tried = owned ? null : c;
+    this.sync();
+    if (owned) this.handlers.onUsePaint(this.id, c);
+    else this.handlers.onTryPaint(this.id, c);
+    this.syncPaint();
   }
 
   private arm(on: boolean) {
@@ -105,14 +134,19 @@ export class PlayHangar {
     const now = performance.now(), hasty = now - this.pressedAt < DOUBLE_PRESS;
     this.pressedAt = now;
     if (hasty) return;
-    if (p.owned.includes(this.id)) return this.handlers.onPlay(this.id);
+    const c = this.tried;
+    if (!c && p.owned.includes(this.id)) return this.handlers.onPlay(this.id);
     if (!this.armed) {
       this.arm(true);
       return this.syncKey();
     }
-    if (!this.handlers.onBuy(this.id)) return;
+    if (c) {
+      if (!this.handlers.onBuyPaint(c)) return;
+      this.handlers.onUsePaint(this.id, c);
+      this.tried = null;
+    } else if (!this.handlers.onBuy(this.id)) return;
     this.sync();
-    this.q('[role="status"]').textContent = `${AIRCRAFT_TYPES[this.id].name} bought. ${num(p.coins)} coins left.`;
+    this.q('[role="status"]').textContent = `${c ? colourName(c) : AIRCRAFT_TYPES[this.id].name} bought. ${num(p.coins)} coins left.`;
   }
 
   private sync() {
@@ -124,18 +158,32 @@ export class PlayHangar {
     if (this.q('.hg-info').innerHTML !== info) this.q('.hg-info').innerHTML = info;
     this.q('.hg-count').textContent = `${AIRCRAFT_IDS.indexOf(this.id) + 1} of ${AIRCRAFT_IDS.length}`;
     this.q('.hg-coins').innerHTML = coin(p.coins);
-    const short = price - p.coins;
-    this.q('.hg-saving').innerHTML = p.owned.includes(this.id)
+    const short = price - p.coins, shortPaint = PROGRESS.colourPrice - p.coins;
+    this.q('.hg-saving').innerHTML = this.tried
+      ? `<span>${colourName(this.tried)}, for every helicopter${shortPaint > 0 ? `: ${num(shortPaint)} to go` : ''}</span>`
+      : p.owned.includes(this.id)
       ? `<span>${this.id === p.aircraft ? 'Your helicopter for Play' : 'Yours'}</span>`
       : `<span>${short > 0 ? `${num(short)} to go` : this.id === nextAircraft(p) ? 'Ready to buy' : 'You can afford this one'}</span><div class="lesson-bar"><div style="width:${Math.min(100, (100 * p.coins) / price)}%"></div></div>`;
     this.syncKey();
+    this.syncPaint();
+  }
+
+  private syncPaint() {
+    const p = this.progress!, worn = this.tried ?? p.paint[this.id] ?? null;
+    this.root.querySelectorAll<HTMLElement>('.swatch').forEach((el, i) => {
+      const c = SWATCHES[i], owned = !c || p.colours.includes(c);
+      if (!c) el.style.setProperty('--c', css(BODY_COLOURS[this.id]));
+      el.classList.toggle('unowned', !owned);
+      el.setAttribute('aria-pressed', String(c === worn));
+      el.setAttribute('aria-label', `${colourName(c)}, ${owned ? 'owned' : `${PROGRESS.colourPrice} coins`}`);
+    });
   }
 
   private syncKey() {
-    const p = this.progress!, price = PROGRESS.prices[this.id], owned = p.owned.includes(this.id);
+    const p = this.progress!, price = this.tried ? PROGRESS.colourPrice : PROGRESS.prices[this.id], owned = !this.tried && p.owned.includes(this.id);
     const el = this.q('[data-h="main"]') as HTMLButtonElement;
     el.disabled = !owned && p.coins < price;
     el.classList.toggle('armed', this.armed);
-    el.querySelector('.legend')!.innerHTML = owned ? 'Play' : this.armed ? `Buy for ${num(price)}?` : coin(price);
+    el.querySelector('.legend')!.innerHTML = owned ? 'Play' : this.armed ? `Buy for ${num(price)}?` : `${this.tried ? 'Paint: ' : ''}${coin(price)}`;
   }
 }

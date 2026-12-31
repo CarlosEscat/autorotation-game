@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { ColourId } from '../game/progress';
+import { AircraftId } from '../sim/aircraft';
 import { withSurfaceDetail } from './surfaceDetail';
 
 /**
@@ -47,6 +49,12 @@ export const PALETTE = {
   marker: 0xf4efe4,
   windsock: 0xf2692a,
 } as const;
+
+/** The colour each helicopter's body comes in. */
+export const BODY_COLOURS: Record<AircraftId, number> = { light: PALETTE.paintRed, heavy: PALETTE.paintRedHeavy, fast: PALETTE.paintBlue, stunt: PALETTE.paintNavy };
+
+/** The colours a player can buy for a body. */
+export const PAINTS: Record<ColourId, number> = { white: 0xf1ece0, yellow: 0xe8b530, orange: 0xe0702a, green: 0x2f7a4d, purple: 0x6a3f8f, black: 0x1c1e22 };
 
 
 const cache = new Map<string, THREE.Material>();

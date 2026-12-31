@@ -6,6 +6,8 @@ import { LandingArea, World } from '../world/world';
 import { HelicopterModel, buildHelicopter } from './helicopterModel';
 import { WaterSpray } from './waterSpray';
 import { FireFx } from './fireFx';
+import { ColourId } from '../game/progress';
+import { bodyMaterial, paintBody } from './bodyPaint';
 import { CrashFx, CrashImpact } from './crashFx';
 import { LANDING_LIGHT_POWER } from './heliLights';
 import { RescueFx } from './rescueFx';
@@ -242,6 +244,12 @@ export class GameRenderer {
     this.shadow.scale.setScalar(spec.rotorRadius / AIRCRAFT.rotorRadius);
     this.syncHeliLights();
     this.setMode(this.mode);
+  }
+
+  /** Paints a helicopter's body, and the wreck it would leave; null gives back its own colour. */
+  setPaint(id: AircraftId, c: ColourId | null) {
+    paintBody(id, c);
+    this.crashFx.repaint(bodyMaterial(id));
   }
 
   /** Only the helicopter being flown shows lights, and only at night. */

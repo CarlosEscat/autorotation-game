@@ -42,6 +42,8 @@ const TERMINAL = 45; // m/s
 const SCORCH_R = 7;
 
 const SOOT = new THREE.Color(0x2b2725), ASH = new THREE.Color(0x59524b), DUST = new THREE.Color(0x9c8763), SPRAY = new THREE.Color(0xdcecf4);
+/** How far a paint goes toward soot when it burns. */
+const SOOTINESS = 0.82;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 /** A piece thrown clear: tumbles, bounces and comes to rest; in the lake it sinks. */
@@ -282,13 +284,18 @@ export class CrashFx {
     let c = this.charred.get(m);
     if (!c) {
       const burnt = m.clone() as THREE.MeshStandardMaterial;
-      burnt.color.lerp(SOOT, 0.82);
+      burnt.color.lerp(SOOT, SOOTINESS);
       burnt.roughness = 1;
       burnt.metalness = 0;
       burnt.side = THREE.DoubleSide; // the torn end shows the inside
       this.charred.set(m, (c = burnt));
     }
     return c;
+  }
+
+  /** A body has a new colour: the wreck already made from it follows. */
+  repaint(body: THREE.MeshStandardMaterial) {
+    (this.charred.get(body) as THREE.MeshStandardMaterial | undefined)?.color.copy(body.color).lerp(SOOT, SOOTINESS);
   }
 
   private moveWreck(scene: CrashScene, dt: number) {
