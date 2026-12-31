@@ -302,12 +302,12 @@ export class Game {
     i.on('restart', () => {
       if (this.promotionOpen) return this.promotionSeen();
       if (this.skipCrash() || this.tooSoon()) return;
-      if (this.state === 'results' || this.state === 'paused') this.restart();
+      if ((this.state === 'results' && !this.screens.scoresOpen) || this.state === 'paused') this.restart();
     });
     i.on('confirm', () => {
       if (this.promotionOpen) return this.promotionSeen();
       if (this.state === 'menu' && this.briefing !== null) return this.startLevel(this.briefing);
-      if (this.skipCrash() || this.tooSoon() || this.state !== 'results') return;
+      if (this.skipCrash() || this.tooSoon() || this.state !== 'results' || this.screens.scoresOpen) return;
       const l = this.level;
       const next = l && l.status.state === 'passed' ? nextLevelIndex(l.index) : null;
       if (next !== null) this.toBriefing(next);

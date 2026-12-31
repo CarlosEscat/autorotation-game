@@ -43,8 +43,13 @@ export function attachKeyboard(input: InputManager, target: Window = window) {
   const flightKeys = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'Space']);
 
   target.addEventListener('keydown', (e) => {
-    if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
-    if (flightKeys.has(e.code)) e.preventDefault();
+    const at = e.target as HTMLElement | null;
+    if (at?.tagName === 'SELECT') return;
+    // On a key of an open screen, Enter and Space press that key: the browser does it, so nothing else may happen.
+    const onKey = !!at?.closest?.('.screen button');
+    if (flightKeys.has(e.code) && !(onKey && e.code === 'Space')) e.preventDefault();
+    // Held down, Enter would press it over and over.
+    if (onKey && e.code === 'Enter' && e.repeat) e.preventDefault();
     input.mode = 'keyboard';
     // With a modifier these belong to the browser (find, quit).
     const trick = TRICK_KEYS[e.code];
@@ -68,7 +73,7 @@ export function attachKeyboard(input: InputManager, target: Window = window) {
           input.emit('mute');
           break;
         case 'Enter':
-          input.emit('confirm');
+          if (!onKey) input.emit('confirm');
           break;
       }
     }
