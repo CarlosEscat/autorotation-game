@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RESCUE_START_AGL, RescueRun, rescueConfig } from '../src/game/rescue';
 import { FlightSession } from '../src/game/session';
 import { SIM_DT } from '../src/sim/flightModel';
+import { neutralControls } from '../src/sim/state';
 import { createWorld } from '../src/world/world';
 import { rescueBot } from './rescueBot';
 
@@ -24,6 +25,12 @@ describe('whole rescue runs', () => {
     const f = new FlightSession(world, rescueConfig(new RescueRun(1), true));
     expect(f.state.agl).toBeCloseTo(RESCUE_START_AGL, 1);
     expect(f.arcade).toBe(true);
+  });
+
+  it('leaves the water tank of the heavy behind', () => {
+    const f = new FlightSession(world, rescueConfig(new RescueRun(1, 'heavy'), true));
+    f.step({ ...neutralControls(), dropWater: true }, SIM_DT);
+    expect([f.waterLevel, f.water, f.dropping]).toEqual([null, 0, false]);
   });
 
   it('a slow player rescues someone, a good one lasts longer, and every run ends', () => {

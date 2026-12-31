@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOARD_SIZE, InitialsEntry, ScoreEntry, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from '../src/game/highScores';
 
-const entry = (id: string, score: number, at = 0): ScoreEntry => ({ id, initials: 'CAR', score, rescued: 1, bestLoad: 1, at });
+const entry = (id: string, score: number, at = 0): ScoreEntry => ({ id, initials: 'CAR', score, rescued: 1, bestLoad: 1, at, aircraft: 'light' });
 const full = Array.from({ length: BOARD_SIZE }, (_, i) => entry(`r${i}`, 1000 - i * 100, i));
 
 describe('the board', () => {
@@ -43,6 +43,12 @@ describe('the board in a save', () => {
   it('drops damaged rows, keeps good ones and puts them in order', () => {
     const raw = [null, 'x', { ...entry('text', 1), score: '900' }, { ...entry('bad', 1), score: NaN }, entry('low', 100), entry('high', 200), entry('high', 200)];
     expect(normalizeScores({ scores: raw }, 0).scores.map((e) => e.id)).toEqual(['high', 'low']);
+  });
+  it('keeps the helicopter of a run, and does without it for older rows', () => {
+    const { aircraft: _, ...old } = entry('old', 1);
+    const raw = [{ ...entry('new', 3), aircraft: 'heavy' }, { ...entry('odd', 2), aircraft: 'toString' }, old];
+    expect(normalizeScores({ scores: raw }, 0).scores.map((e) => e.aircraft)).toEqual(['heavy', null, null]);
+    expect(normalizeScores({}, 450).scores[0].aircraft).toBeNull();
   });
   it('never lets a save put anything but three capitals on screen', () => {
     const raw = [{ ...entry('a', 5), initials: '<b>', rescued: '<i>', bestLoad: {} }];

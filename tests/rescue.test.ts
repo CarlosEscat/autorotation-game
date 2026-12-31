@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RESCUE, RESCUE_SPOTS, RescueRun, rescueConfig } from '../src/game/rescue';
+import { HELIPAD, RESCUE, RESCUE_SPOTS, RescueRun, rescueConfig } from '../src/game/rescue';
+import { HEAVY } from '../src/sim/aircraft';
 import { trimmedState } from '../src/sim/flightModel';
 import { HelicopterState } from '../src/sim/state';
 import { v3 } from '../src/sim/vec';
@@ -249,5 +250,56 @@ describe('a crash', () => {
   it('is only possible once the player is past the protected runs', () => {
     expect(rescueConfig(new RescueRun(1), true).guard).toBe('full');
     expect(rescueConfig(new RescueRun(1), false).guard).toBe('ground');
+  });
+});
+
+describe('different helicopters', () => {
+  it('the heavy carries five, and a load of four or five is worth more', () => {
+    const run = new RescueRun(1, 'heavy');
+    collect(run, 6);
+    expect(run.aboard).toBe(5);
+    deliver(run);
+    expect([run.score, run.report().fullLoads]).toEqual([1000, 1]);
+    collect(run, 4);
+    deliver(run);
+    expect([run.score, run.report().fullLoads]).toEqual([1700, 1]);
+  });
+  it('fly the run in the helicopter it was made for', () => {
+    expect(rescueConfig(new RescueRun(1, 'fast'), false).aircraft).toBe('fast');
+    expect(rescueConfig(new RescueRun(1), false).aircraft).toBe('light');
+  });
+  it('have room for the widest rotor anywhere inside a ring', () => {
+    for (const p of [...RESCUE_SPOTS, HELIPAD]) expect(world.obstaclesNear(p.x, p.z, RESCUE.ringRadius + HEAVY.rotorRadius)).toEqual([]);
+  });
+});
+
+describe('what a run is remembered for', () => {
+  it('a full load is every seat taken', () => {
+    const run = new RescueRun(1);
+    collect(run, 3);
+    deliver(run);
+    collect(run, 2);
+    deliver(run);
+    expect(run.report()).toEqual({ score: 700, rescued: 5, fullLoads: 1, bumps: 0, tricks: 0, lastSecond: 0, ended: null });
+  });
+  it('a delivery counts as last-second by the time left before its bonus', () => {
+    // The drop-off takes 1.5 s and happens on the first step after that.
+    for (const [left, n] of [[4.9, 1], [5.1, 0]]) {
+      const run = new RescueRun(1);
+      collect(run, 1);
+      run.timeLeft = left + 1.5;
+      deliver(run);
+      expect([run.rescued, run.report().lastSecond]).toEqual([1, n]);
+    }
+  });
+  it('bumps and tricks count until the run is over', () => {
+    const run = new RescueRun(1);
+    run.bump();
+    run.trickDone();
+    run.trickDone();
+    run.crash('x');
+    run.bump();
+    run.trickDone();
+    expect(run.report()).toMatchObject({ bumps: 1, tricks: 2, ended: 'crash' });
   });
 });

@@ -174,7 +174,7 @@ const ENTRY_GRACE = 600;
 
 const scoreRow = (e: ScoreEntry | undefined, i: number, current: boolean) =>
   `<tr${current ? ' class="mine" aria-current="true"' : ''}><td class="hs-place">${i + 1}</td><td class="hs-who">${e?.initials ? esc(e.initials) : '---'}</td>
-    <td class="hs-score">${e ? e.score.toLocaleString('en-US') : ''}</td><td class="hs-saved">${e?.rescued != null ? `${e.rescued} rescued` : ''}</td></tr>`;
+    <td class="hs-score">${e ? e.score.toLocaleString('en-US') : ''}</td><td class="hs-saved">${e?.rescued != null ? `${e.rescued} rescued${e.aircraft ? ` · ${esc(AIRCRAFT_TYPES[e.aircraft].name)}` : ''}` : ''}</td></tr>`;
 
 const scoreTable = (scores: ScoreEntry[], currentId = '') =>
   `<table class="hs-table"><caption class="engraved">Top ${BOARD_SIZE} on this device</caption><tbody>${Array.from({ length: BOARD_SIZE }, (_, i) => scoreRow(scores[i], i, !!currentId && scores[i]?.id === currentId)).join('')}</tbody></table>`;

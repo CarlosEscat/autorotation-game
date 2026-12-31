@@ -1,4 +1,4 @@
-import { M_TO_FT } from '../sim/aircraft';
+import { AircraftId, M_TO_FT } from '../sim/aircraft';
 import { HelicopterState } from '../sim/state';
 import { wrapAngle } from '../sim/vec';
 import { mulberry32 } from '../world/rng';
@@ -8,16 +8,18 @@ import { FlightConfig, StartOverride } from './session';
 /** The rules of a Rescue run: everything that shapes how long and how tense it is. */
 export const RESCUE = {
   seconds: 90,
-  /** Seats aboard, and people waiting on the map at any time. */
-  capacity: 3,
+  /** Seats aboard each helicopter, and people waiting on the map at any time. */
+  seats: { light: 3, heavy: 5, fast: 3, stunt: 3 } as Record<AircraftId, number>,
   waiting: 3,
   /** Hovering this long inside the ring, below this height (m) and speed (m/s), picks up or drops off. */
   holdSeconds: 1.5,
   ringRadius: 14,
   maxHeight: 9,
   maxSpeed: 5,
-  /** Points for delivering 0, 1, 2 or 3 people at once. */
-  points: [0, 100, 250, 450],
+  /** Points for delivering 0 to 5 people at once. */
+  points: [0, 100, 250, 450, 700, 1000],
+  /** A delivery with this much time left or less is a last-second one, s. */
+  lastSeconds: 5,
   /** Seconds won per pickup and per person delivered; one less after every `shrinkEvery` people delivered. */
   pickupSeconds: 12,
   dropSeconds: 8,
@@ -67,14 +69,29 @@ export interface GuidePoint {
   bearing: number;
 }
 
+/** What happened in a run, for the high scores, coins and goals. */
+export interface RunReport {
+  score: number;
+  rescued: number;
+  /** Deliveries with every seat taken. */
+  fullLoads: number;
+  bumps: number;
+  tricks: number;
+  /** Deliveries made as the clock was about to run out. */
+  lastSecond: number;
+  ended: 'time' | 'crash' | null;
+}
+
 type Point = { x: number; z: number };
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /**
- * The flight a run is flown in: the light helicopter on the arcade model, by day. A protected run, for players who
+ * The flight a run is flown in: its helicopter on the arcade model, by day and without a water tank. A protected run, for players who
  * have not rescued anyone yet, steers clear of everything and cannot crash.
  */
 export const rescueConfig = (run: RescueRun, protectedRun: boolean): FlightConfig => ({
+  aircraft: run.aircraft,
+  tank: false,
   controls: 'arcade',
   guard: protectedRun ? 'full' : 'ground',
   difficulty: 'easy',
@@ -102,6 +119,12 @@ export class RescueRun {
   rescued = 0;
   bestLoad = 0;
   aboard = 0;
+  /** How many people fit in this helicopter. */
+  readonly seats: number;
+  private fullLoads = 0;
+  private bumps = 0;
+  private tricks = 0;
+  private lastSecond = 0;
   waiting: Person[] = [];
   /** The pickup or drop-off under way. */
   hold: { kind: 'person' | 'pad'; progress: number } | null = null;
@@ -113,7 +136,11 @@ export class RescueRun {
   private nextId = 0;
   private random: () => number;
 
-  constructor(seed: number) {
+  constructor(
+    seed: number,
+    readonly aircraft: AircraftId = 'light',
+  ) {
+    this.seats = RESCUE.seats[aircraft];
     this.random = mulberry32(seed);
     this.addPerson((p) => apart(p, HELIPAD) <= FIRST_REACH);
     const first = this.waiting[0];
@@ -169,7 +196,7 @@ export class RescueRun {
 
   private stepHold(s: HelicopterState, dt: number) {
     const inRing = (p: Point) => apart(s.pos, p) <= RESCUE.ringRadius;
-    const person = this.aboard < RESCUE.capacity ? this.waiting.find(inRing) : undefined;
+    const person = this.aboard < this.seats ? this.waiting.find(inRing) : undefined;
     const pad = this.aboard > 0 && inRing(HELIPAD);
     this.blocked = !person && !pad ? null : s.agl > RESCUE.maxHeight ? 'high' : s.groundSpeed > RESCUE.maxSpeed ? 'fast' : null;
     if ((!person && !pad) || this.blocked) {
@@ -204,6 +231,8 @@ export class RescueRun {
     const people = this.aboard;
     const points = RESCUE.points[people];
     const seconds = this.bonus(RESCUE.dropSeconds) * people;
+    if (people === this.seats) this.fullLoads++;
+    if (this.timeLeft <= RESCUE.lastSeconds) this.lastSecond++;
     this.aboard = 0;
     this.rescued += people;
     this.score += points;
@@ -215,8 +244,19 @@ export class RescueRun {
   /** The helicopter touched something: it costs time, never the run itself. */
   bump(): void {
     if (this.over) return;
+    this.bumps++;
     this.timeLeft = Math.max(0, this.timeLeft - RESCUE.bumpSeconds);
     this.events.push({ type: 'bump', seconds: RESCUE.bumpSeconds });
+  }
+
+  /** A barrel roll or loop was flown to its end. */
+  trickDone(): void {
+    if (!this.over) this.tricks++;
+  }
+
+  report(): RunReport {
+    const { score, rescued, fullLoads, bumps, tricks, lastSecond, ended } = this;
+    return { score, rescued, fullLoads, bumps, tricks, lastSecond, ended };
   }
 
   /** Where to go next, most important first. */
@@ -229,7 +269,7 @@ export class RescueRun {
       bearing: -wrapAngle(Math.atan2(s.pos.x - p.x, s.pos.z - p.z) - s.yaw),
     });
     const out: GuidePoint[] = [];
-    if (this.aboard < RESCUE.capacity) out.push(point('person', this.waiting.reduce((a, b) => (apart(s.pos, b) < apart(s.pos, a) ? b : a))));
+    if (this.aboard < this.seats) out.push(point('person', this.waiting.reduce((a, b) => (apart(s.pos, b) < apart(s.pos, a) ? b : a))));
     if (this.aboard > 0) out.push(point('pad', HELIPAD));
     return out;
   }

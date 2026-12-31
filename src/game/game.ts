@@ -175,6 +175,8 @@ export class Game {
   private recorder: LogRecorder | null = null;
   /** The promotion panel is up: Enter and R close it instead of acting on the screen beneath. */
   private promotionOpen = false;
+  /** Rescue run: a trick was under way at the last step. */
+  private wasInTrick = false;
   /** When a run's results appeared, by `performance.now()`. */
   private resultsAt = -Infinity;
 
@@ -304,7 +306,7 @@ export class Game {
     if (!this.rescue) return;
     const { run, id, at } = this.rescue;
     bankRescue(this.saved, run);
-    this.saved.scores = recordScore(this.saved.scores, { id, initials: this.saved.initials, score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, at });
+    this.saved.scores = recordScore(this.saved.scores, { id, initials: this.saved.initials, score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, at, aircraft: run.aircraft });
     save(this.saved);
   }
 
@@ -399,6 +401,7 @@ export class Game {
     this.renderer.setPads([]);
     this.renderer.setFire(this.session.fire);
     this.renderer.setWind(cfg.windFromDeg, cfg.windKt);
+    this.wasInTrick = false;
     this.renderer.setNight(cfg.night ?? false);
     this.renderer.setMode('chase');
     this.screens.show(null);
@@ -571,6 +574,8 @@ export class Game {
       run.bump();
       this.bumped(session);
     }
+    if (this.wasInTrick && !session.inTrick && !session.crashed) run.trickDone();
+    this.wasInTrick = session.inTrick;
     if (session.crashed) run.crash(session.crashReason ?? 'Crashed');
     run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb), dt);
   }

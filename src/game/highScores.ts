@@ -1,3 +1,5 @@
+import { AIRCRAFT_IDS, AircraftId } from '../sim/aircraft';
+
 /** One run on the board. `rescued` and `bestLoad` are null for a best score from before the board existed. */
 export interface ScoreEntry {
   id: string;
@@ -8,6 +10,8 @@ export interface ScoreEntry {
   bestLoad: number | null;
   /** When the run began, ms since 1970. */
   at: number;
+  /** What it was flown in; null for a row from before there was a choice. */
+  aircraft: AircraftId | null;
 }
 
 export const BOARD_SIZE = 10;
@@ -36,13 +40,13 @@ const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v 
 export function normalizeScores(raw: { scores?: unknown; initials?: unknown }, oldBest: number): { scores: ScoreEntry[]; initials: string } {
   const initials = cleanInitials(raw.initials);
   if (!Array.isArray(raw.scores)) {
-    return { initials, scores: recordScore([], { id: 'before-the-board', initials: '', score: oldBest, rescued: null, bestLoad: null, at: 0 }) };
+    return { initials, scores: recordScore([], { id: 'before-the-board', initials: '', score: oldBest, rescued: null, bestLoad: null, at: 0, aircraft: null }) };
   }
   let scores: ScoreEntry[] = [];
   for (const r of raw.scores as (Record<string, unknown> | null)[]) {
     const score = count(r?.score);
     if (!r || !score || typeof r.id !== 'string') continue;
-    scores = recordScore(scores, { id: r.id, initials: cleanInitials(r.initials), score, rescued: count(r.rescued), bestLoad: count(r.bestLoad), at: count(r.at) ?? 0 });
+    scores = recordScore(scores, { id: r.id, initials: cleanInitials(r.initials), score, rescued: count(r.rescued), bestLoad: count(r.bestLoad), at: count(r.at) ?? 0, aircraft: AIRCRAFT_IDS.find((id) => id === r.aircraft) ?? null });
   }
   return { initials, scores };
 }

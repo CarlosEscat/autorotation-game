@@ -49,6 +49,8 @@ export interface FlightConfig {
   freeFlight?: boolean;
   /** A fire burning somewhere on the map, to be put out with dropped water. */
   fire?: FireSpec;
+  /** False leaves the water tank of a firefighting type behind. */
+  tank?: boolean;
   /** Helicopter type to fly; the light trainer by default. */
   aircraft?: AircraftId;
   /** Moonlit night: changes what is seen, never how it flies. */
@@ -130,6 +132,8 @@ export class FlightSession {
   /** Free flight only: resting on the skids with the engine running. */
   private landed = false;
   private assistAnnounced = false;
+  /** What the water tank holds, kg; 0 without one. */
+  private readonly tank: number;
   /** Water on board, kg (always 0 for a type without a tank). Flights start with a full tank. */
   water: number;
   /** The fire of this flight, if it has one. */
@@ -150,7 +154,8 @@ export class FlightSession {
     readonly config: FlightConfig,
   ) {
     this.aircraft = AIRCRAFT_TYPES[config.aircraft ?? 'light'].spec;
-    this.water = this.aircraft.waterCapacity;
+    this.tank = config.tank === false ? 0 : this.aircraft.waterCapacity;
+    this.water = this.tank;
     this.fire = config.fire ? new Fire(config.fire) : null;
     const from = config.windFromDeg * DEG;
     // Air moves toward the opposite of where it comes from. North = -Z, east = +X.
@@ -367,14 +372,14 @@ export class FlightSession {
     this.fire?.step(s.time, dt);
     const overWater = s.pos.y - A.skidHeight - this.world.waterLevel;
     this.filling =
-      !this.dropping && !c.dropWater && this.water < A.waterCapacity && overWater < SNORKEL_REACH && s.groundSpeed < SNORKEL_MAX_SPEED &&
+      !this.dropping && !c.dropWater && this.water < this.tank && overWater < SNORKEL_REACH && s.groundSpeed < SNORKEL_MAX_SPEED &&
       this.world.surfaceAt(s.pos.x, s.pos.z) === 'water';
-    if (this.filling) this.water = Math.min(A.waterCapacity, this.water + A.waterFillRate * dt);
+    if (this.filling) this.water = Math.min(this.tank, this.water + A.waterFillRate * dt);
   }
 
   /** Share of the tank that is full, 0..1, or null for a type without a tank. */
   get waterLevel(): number | null {
-    return this.aircraft.waterCapacity > 0 ? this.water / this.aircraft.waterCapacity : null;
+    return this.tank > 0 ? this.water / this.tank : null;
   }
 
   /** Free flight: a touchdown that would not crash leaves the helicopter sitting on its skids. */

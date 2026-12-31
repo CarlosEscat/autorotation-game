@@ -1,4 +1,4 @@
-import { GuidePoint, RESCUE, RescueEvent, RescueRun } from '../game/rescue';
+import { GuidePoint, RescueEvent, RescueRun } from '../game/rescue';
 import { HelicopterState } from '../sim/state';
 
 const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad: 'HELIPAD' };
@@ -19,7 +19,7 @@ export class RescueHud {
       <div class="rh-top">
         <div class="rh-box"><div class="g-label">SCORE</div><div class="rh-value" data-k="score">0</div></div>
         <div class="rh-clock" data-k="clock">1:30</div>
-        <div class="rh-box"><div class="g-label">ABOARD</div><div class="rh-seats" data-k="seats">${'<i></i>'.repeat(RESCUE.capacity)}</div></div>
+        <div class="rh-box"><div class="g-label">ABOARD</div><div class="rh-seats" data-k="seats"></div></div>
       </div>
       <div class="rh-guides">${guide('g0')}${guide('g1')}</div>
       <div class="rh-note" data-k="note"></div>
@@ -47,7 +47,7 @@ export class RescueHud {
     this.set('clock', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, text);
     this.set('clock', run.timeLeft <= 10 ? 'low' : '', state);
     this.set('score', String(run.score), text);
-    this.set('seats', String(run.aboard), seats);
+    this.set('seats', `${run.aboard}/${run.seats}`, seats);
     const guides = run.guide(s);
     for (let i = 0; i < 2; i++) {
       const g = guides[i];
@@ -57,7 +57,7 @@ export class RescueHud {
       this.set(`g${i}-dist`, `${Math.round(g.distance / 10) * 10} m`, text);
       this.set(`g${i}-arrow`, `rotate(${((g.bearing * 180) / Math.PI).toFixed(0)}deg)`, turn);
     }
-    const full = run.aboard === RESCUE.capacity && !run.hold;
+    const full = run.aboard === run.seats && !run.hold;
     this.set('note', run.blocked ? BLOCKED[run.blocked] : prompt ?? (full ? 'FULL: go to the helipad' : ''), text);
     this.set('hold', run.hold ? 'on' : '', state);
     if (run.hold) {
@@ -95,6 +95,8 @@ function width(e: HTMLElement, v: string) {
   e.style.width = v;
 }
 function seats(e: HTMLElement, v: string) {
-  [...e.children].forEach((c, i) => c.classList.toggle('on', i < Number(v)));
-  e.setAttribute('aria-label', `${v} of ${e.children.length}`);
+  const [aboard, all] = v.split('/').map(Number);
+  e.replaceChildren(...Array.from({ length: all }, () => document.createElement('i')));
+  [...e.children].forEach((c, i) => c.classList.toggle('on', i < aboard));
+  e.setAttribute('aria-label', `${aboard} of ${all}`);
 }
