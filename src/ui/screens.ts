@@ -193,7 +193,7 @@ export class Screens {
   constructor(
     parent: HTMLElement,
     private settings: Settings,
-    private handlers: MenuHandlers & { onResume(): void; onRestart(): void; onMenu(): void; hangar: HangarHandlers },
+    private handlers: MenuHandlers & { onResume(): void; onRestart(): void; onMenu(): void; onBoard(): void; hangar: HangarHandlers },
   ) {
     this.menu = screen(parent, 'menu');
     this.free = screen(parent, 'free');
@@ -296,7 +296,7 @@ export class Screens {
       else if (a === 'lic-save') this.saveName();
       else if (a === 'scores') this.handlers.onScores();
       else if (a === 'hangar') this.handlers.onOpenHangar();
-      else if (a === 'board') this.showScores(this.result!.scores, this.result!.id);
+      else if (a === 'board') this.handlers.onBoard();
       else if (a === 'results') this.show('results');
       else if (a === 'ini-edit') this.openEntry();
       else if (a === 'ini-save') this.closeEntry(true);
@@ -757,6 +757,11 @@ export class Screens {
   /** The goals of the run that is paused; null when it is not a Rescue run. */
   setPauseGoals(goals: GoalView[] | null) {
     this.pause.querySelector('.pause-goals')!.innerHTML = goals ? goalList(goals) : '';
+  }
+
+  /** The top 10 of the run whose results are up. */
+  showBoard() {
+    this.showScores(this.result!.scores, this.result!.id);
   }
 
   /** From the results of a run (`run` is its row) the back key returns there, and its initials can be changed. */

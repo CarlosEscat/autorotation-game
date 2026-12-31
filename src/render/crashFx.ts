@@ -17,6 +17,8 @@ export interface CrashImpact {
 export interface CrashScene {
   state: HelicopterState;
   exterior: THREE.Object3D;
+  /** The body's colour, for the debris. */
+  paint: THREE.Color;
   impact: CrashImpact;
   wind: { x: number; z: number };
   night: boolean;
@@ -122,6 +124,7 @@ export class CrashFx {
   private rest = new THREE.Quaternion();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
+  private shade = new THREE.Color();
 
   constructor() {
     // A bent sliver of skin rather than a box: a flattened tetrahedron.
@@ -129,8 +132,7 @@ export class CrashFx {
     this.shards = new THREE.InstancedMesh(sliver, new THREE.MeshLambertMaterial(), SHARDS);
     this.shards.frustumCulled = false;
     this.shards.castShadow = true;
-    const paints = [PALETTE.paintRed, PALETTE.trim, PALETTE.metal, SOOT.getHex(), PALETTE.paintWhite];
-    for (let i = 0; i < SHARDS; i++) this.shards.setColorAt(i, new THREE.Color(paints[i % paints.length]).multiplyScalar(0.6));
+    this.colourShards(new THREE.Color(PALETTE.paintRed));
 
     // Scorched ground, laid over the terrain when it is needed.
     const disc = new THREE.RingGeometry(0.01, SCORCH_R, 24, 6).rotateX(-Math.PI / 2);
@@ -145,6 +147,13 @@ export class CrashFx {
     this.group.add(this.scorch, this.shards, this.particles.mesh);
   }
 
+  /** Debris is part body paint, part what lies under it. */
+  private colourShards(body: THREE.Color) {
+    const paints = [body, ...[PALETTE.trim, PALETTE.metal, SOOT.getHex(), PALETTE.paintWhite].map((c) => new THREE.Color(c))];
+    for (let i = 0; i < SHARDS; i++) this.shards.setColorAt(i, this.shade.copy(paints[i % paints.length]).multiplyScalar(0.6));
+    this.shards.instanceColor!.needsUpdate = true;
+  }
+
   /** Whether this flight has crashed and its helicopter has blown up, so the intact model must not be drawn. */
   wrecked(s: HelicopterState): boolean {
     return this.scene?.state === s && this.sinceBlast >= 0;
@@ -152,6 +161,7 @@ export class CrashFx {
 
   start(scene: CrashScene) {
     this.scene = scene;
+    this.colourShards(scene.paint);
     this.sinceBlast = -1;
     this.falling = false;
     this.down = this.sunk = this.flameOwed = this.smokeOwed = 0;

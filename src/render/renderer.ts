@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIRCRAFT, AIRCRAFT_TYPES, AircraftId, AircraftSpec } from '../sim/aircraft';
+import { AIRCRAFT, AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, AircraftSpec } from '../sim/aircraft';
 import { ControlInputs, HelicopterState } from '../sim/state';
 import { wrapAngle } from '../sim/vec';
 import { LandingArea, World } from '../world/world';
@@ -61,6 +61,8 @@ function buildSkyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   geo.dispose();
   return tex;
 }
+
+const idOf = (spec: AircraftSpec): AircraftId => AIRCRAFT_IDS.find((id) => AIRCRAFT_TYPES[id].spec === spec) ?? 'light';
 
 /** Owns the Three.js scene. Reads simulation state; never changes it. */
 export class GameRenderer {
@@ -219,8 +221,7 @@ export class GameRenderer {
   private modelFor(spec: AircraftSpec): HelicopterModel {
     let m = this.models.get(spec);
     if (!m) {
-      const id = (Object.keys(AIRCRAFT_TYPES) as AircraftId[]).find((k) => AIRCRAFT_TYPES[k].spec === spec) ?? 'light';
-      const built = (m = buildHelicopter(id));
+      const built = (m = buildHelicopter(idOf(spec)));
       built.root.traverse((o) => (o.castShadow = true));
       built.rotorDisc.traverse((o) => (o.castShadow = false));
       built.rotorSweep.traverse((o) => (o.castShadow = false));
@@ -377,7 +378,7 @@ export class GameRenderer {
     this.useModel(s.aircraft);
     if (this.mode === 'cockpit') this.setMode('chase');
     this.crashFx.start({
-      state: s, impact, wind, exterior: this.heli.exterior, night: this.night, calm: this.calm.matches,
+      state: s, impact, wind, exterior: this.heli.exterior, paint: bodyMaterial(idOf(s.aircraft)).color, night: this.night, calm: this.calm.matches,
       floorAt: this.surfaceHeight,
       isWater: (x, z) => this.world.surfaceAt(x, z) === 'water',
     });

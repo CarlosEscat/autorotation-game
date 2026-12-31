@@ -5,6 +5,8 @@ import { bodyMaterial, paintBody } from '../src/render/bodyPaint';
 import { CrashFx } from '../src/render/crashFx';
 import { EXTERIORS, HELI } from '../src/render/helicopterModel';
 import { PAINTS } from '../src/render/materials';
+import { trimmedState } from '../src/sim/flightModel';
+import { v3 } from '../src/sim/vec';
 import { AIRCRAFT_IDS, AIRCRAFT_TYPES } from '../src/sim/aircraft';
 
 const colours = () => AIRCRAFT_IDS.map((id) => bodyMaterial(id).color.getHex());
@@ -44,5 +46,19 @@ describe('body paint', () => {
     paintBody('light', null);
     fx.repaint(bodyMaterial('light'));
     expect(burnt()).toEqual(red);
+  });
+
+  it('colours the debris thrown clear', () => {
+    const fx = new CrashFx(), { spec } = AIRCRAFT_TYPES.light, { exterior } = EXTERIORS.light(spec);
+    const debris = (body: THREE.Color) => {
+      fx.start({
+        state: trimmedState({ x: 0, y: 5, z: 0, yaw: 0, airspeed: 0, wind: v3() }), impact: { y: 5, vy: -5, speed: 30 }, wind: { x: 0, z: 0 }, exterior, paint: body, night: false, calm: false, floorAt: () => 0, isWater: () => false,
+      });
+      const shards = fx.group.children.find((o) => o instanceof THREE.InstancedMesh) as THREE.InstancedMesh, c = new THREE.Color();
+      shards.getColorAt(0, c);
+      return c;
+    };
+    const green = debris(new THREE.Color(0, 1, 0)), red = debris(new THREE.Color(1, 0, 0));
+    expect([green.g > green.r, red.r > red.g]).toEqual([true, true]);
   });
 });

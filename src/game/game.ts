@@ -18,7 +18,7 @@ import { Mode } from './hints';
 import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
 import { GoalView, Ledger, PROGRESS, Progress, buyAircraft, buyColour, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, selectAircraft, setPaint, settleGoals } from './progress';
 import { RESCUE, RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
-import { RescuePrompts } from './rescuePrompts';
+import { DangerWarning, RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
 
 /** Behind the menus and while paused the scene barely moves: draw it at 20 fps to spare the battery. */
@@ -54,6 +54,8 @@ interface Saved {
   /** Best Rescue run score, and whether the first-run prompts have done their job. */
   rescueBest: number;
   rescuePromptsSeen: boolean;
+  /** The player has been told that crashes count now. */
+  rescueDangerSeen: boolean;
   /** The high score board of this device, best first, and the initials last used on it. */
   scores: ScoreEntry[];
   initials: string;
@@ -71,6 +73,8 @@ interface ActiveRescue {
   at: number;
   /** Seconds the crash that ended it is still watched; null otherwise. */
   crashWait: number | null;
+  /** Due once, when crashes begin to count. */
+  danger: DangerWarning | null;
   /** What the run has been paid so far. */
   ledger: Ledger;
 }
@@ -205,7 +209,8 @@ export class Game {
       },
       onResume: () => this.resume(),
       onRestart: () => this.tooSoon() || this.restart(),
-      onMenu: () => this.toMenu(),
+      onMenu: () => this.tooSoon() || this.toMenu(),
+      onBoard: () => this.tooSoon() || this.screens.showBoard(),
       onTraining: () => this.toTraining(),
       onMute: () => this.toggleMute(),
       onBriefing: (i) => this.toBriefing(i),
@@ -219,6 +224,7 @@ export class Game {
       },
       onScores: () => this.screens.showScores(this.saved.scores),
       onOpenHangar: () => {
+        if (this.tooSoon()) return;
         // From the results, the run is closed first.
         if (this.state !== 'menu') this.toMenu();
         this.screens.showHangar();
@@ -345,7 +351,7 @@ export class Game {
     this.launch(rescueConfig(run, !this.saved.rescuePromptsSeen), null);
     // The licence counts real flying only.
     this.recorder = null;
-    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null, ledger: newLedger() };
+    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), danger: this.saved.rescuePromptsSeen && !this.saved.rescueDangerSeen ? new DangerWarning() : null, bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null, ledger: newLedger() };
     this.rescueHud.setVisible(true);
   }
 
@@ -376,12 +382,12 @@ export class Game {
     this.rescueHud.setVisible(false);
   }
 
-  /** Parks a helicopter outside the hangar, in daylight and with its rotor still, for the Free flight menu. */
   /** Every helicopter in the colour the player gave it, or in its own; this also drops a colour that was only tried on. */
   private paintAll(own = false) {
     for (const id of AIRCRAFT_IDS) this.renderer.setPaint(id, own ? null : (this.saved.play.paint[id] ?? null));
   }
 
+  /** Parks a helicopter outside the hangar, in daylight and with its rotor still, for either hangar. */
   private enterHangar(id: AircraftId) {
     this.paintAll();
     if (!this.beforeHangar) {
@@ -684,7 +690,13 @@ export class Game {
         this.audio.pickup();
       }
     const prompt = r.prompts && this.saved.settings.hints ? r.prompts.update(session.state, run, this.input.mode) : null;
-    this.rescueHud.update(run, session.state, prompt);
+    const danger = r.danger?.update(run.started, dt) ?? null;
+    if (r.danger?.done) {
+      r.danger = null;
+      this.saved.rescueDangerSeen = true;
+      save(this.saved);
+    }
+    this.rescueHud.update(run, session.state, danger ?? prompt);
     this.renderer.setRescue(run.waiting, run.aboard > 0, run.hold);
     if (!over) return;
     if (run.ended !== 'crash') return this.finishRescue(r);

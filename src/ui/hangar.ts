@@ -82,6 +82,11 @@ export class PlayHangar {
     return this.root.classList.contains('visible');
   }
 
+  /** The colour the main key sells: one tried on that the player has the coins for. Otherwise the key keeps its usual job. */
+  private get offer(): ColourId | null {
+    return this.progress!.coins >= PROGRESS.colourPrice ? this.tried : null;
+  }
+
   /** The helicopter on show. */
   get aircraft(): AircraftId {
     return this.id;
@@ -134,7 +139,7 @@ export class PlayHangar {
     const now = performance.now(), hasty = now - this.pressedAt < DOUBLE_PRESS;
     this.pressedAt = now;
     if (hasty) return;
-    const c = this.tried;
+    const c = this.offer;
     if (!c && p.owned.includes(this.id)) return this.handlers.onPlay(this.id);
     if (!this.armed) {
       this.arm(true);
@@ -160,7 +165,7 @@ export class PlayHangar {
     this.q('.hg-coins').innerHTML = coin(p.coins);
     const short = price - p.coins, shortPaint = PROGRESS.colourPrice - p.coins;
     this.q('.hg-saving').innerHTML = this.tried
-      ? `<span>${colourName(this.tried)}, for every helicopter${shortPaint > 0 ? `: ${num(shortPaint)} to go` : ''}</span>`
+      ? `<span>${colourName(this.tried)}${shortPaint > 0 ? ` costs ${PROGRESS.colourPrice}: ${num(shortPaint)} to go` : ', for every helicopter'}</span>`
       : p.owned.includes(this.id)
       ? `<span>${this.id === p.aircraft ? 'Your helicopter for Play' : 'Yours'}</span>`
       : `<span>${short > 0 ? `${num(short)} to go` : this.id === nextAircraft(p) ? 'Ready to buy' : 'You can afford this one'}</span><div class="lesson-bar"><div style="width:${Math.min(100, (100 * p.coins) / price)}%"></div></div>`;
@@ -180,10 +185,10 @@ export class PlayHangar {
   }
 
   private syncKey() {
-    const p = this.progress!, price = this.tried ? PROGRESS.colourPrice : PROGRESS.prices[this.id], owned = !this.tried && p.owned.includes(this.id);
+    const p = this.progress!, offer = this.offer, price = offer ? PROGRESS.colourPrice : PROGRESS.prices[this.id], owned = !offer && p.owned.includes(this.id);
     const el = this.q('[data-h="main"]') as HTMLButtonElement;
     el.disabled = !owned && p.coins < price;
     el.classList.toggle('armed', this.armed);
-    el.querySelector('.legend')!.innerHTML = owned ? 'Play' : this.armed ? `Buy for ${num(price)}?` : `${this.tried ? 'Paint: ' : ''}${coin(price)}`;
+    el.querySelector('.legend')!.innerHTML = owned ? 'Play' : this.armed ? `Buy for ${num(price)}?` : `${offer ? 'Paint: ' : ''}${coin(price)}`;
   }
 }

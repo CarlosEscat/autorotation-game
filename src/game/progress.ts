@@ -206,11 +206,14 @@ export function canAffordNew(p: Progress): boolean {
   return (next !== null && p.coins >= PROGRESS.prices[next]) || (p.colours.length < COLOUR_IDS.length && p.coins >= PROGRESS.colourPrice);
 }
 
+/** No count in a save goes past this. */
+const MOST = 1e9;
+
 /** Anything from storage in, valid progress out. Never throws. */
 export function normalizeProgress(raw: unknown): Progress {
   const rec = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(MOST, Math.floor(v)) : 0);
   const p = newProgress();
   const r = rec(raw), paint = rec(r.paint), steps = rec(r.steps), totals = rec(r.totals);
 
@@ -221,6 +224,11 @@ export function normalizeProgress(raw: unknown): Progress {
   for (const id of AIRCRAFT_IDS) if (paint[id]) setPaint(p, id, paint[id] as ColourId);
   for (const id of Object.keys(GOALS) as GoalId[]) if (count(steps[id])) p.steps[id] = count(steps[id]);
   p.totals = { rescued: count(totals.rescued), tricks: count(totals.tricks) };
+  // This goal is always open, so its steps never lag behind the total unless the save is damaged. Paying them all
+  // off at once could freeze the game.
+  const { steps: all } = GOALS.rescueAll, last = all[all.length - 1][0], done = p.totals.rescued;
+  const passed = done < last ? all.filter(([need]) => done >= need).length : all.length + Math.floor((done - last) / 100);
+  if (passed > (p.steps.rescueAll ?? 0)) p.steps.rescueAll = passed;
 
   // Keep the saved goals that make sense, in their places, and fill the rest from the front of the line.
   const saved = list(r.active).map(rec).filter((g, i, all) => TURNS.includes(g.id as GoalId) && all.findIndex((o) => o.id === g.id) === i && (g.id !== 'tricksAll' || p.owned.includes('stunt')));

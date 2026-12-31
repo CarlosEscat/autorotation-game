@@ -19,7 +19,7 @@ function crashFrom(height: number, speed: number, water = false) {
   const blasts: { at: number; size: number; water: boolean }[] = [];
   let t = 0;
   fx.onBlast = (size, wet) => blasts.push({ at: t, size, water: wet });
-  fx.start({ state: s, exterior: body, impact: { y: s.pos.y + height, vy: 0, speed }, wind: { x: 0, z: 0 }, night: false, calm: false, floorAt: () => 0, isWater: () => water });
+  fx.start({ state: s, exterior: body, paint: new THREE.Color(), impact: { y: s.pos.y + height, vy: 0, speed }, wind: { x: 0, z: 0 }, night: false, calm: false, floorAt: () => 0, isWater: () => water });
   const run = (seconds: number) => {
     for (const end = t + seconds; t < end; t += 1 / 60) fx.update(1 / 60, s, body);
   };

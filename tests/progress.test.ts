@@ -160,6 +160,19 @@ describe('progress in a save', () => {
     expect(ids(p)).not.toContain('tricksAll');
     expect(p.active.find((g) => g.id === 'score')).toEqual({ id: 'score', done: true });
   });
+  it('survives absurd totals: nothing old is paid again, and the next goal is within reach', () => {
+    for (const rescued of [1e8, 1e300]) {
+      const p = normalizeProgress({ totals: { rescued } });
+      const [goal] = goalViews(p, null);
+      expect(goal.need - p.totals.rescued).toBeGreaterThan(0);
+      expect(goal.need - p.totals.rescued).toBeLessThanOrEqual(100);
+      expect(pay(p, { rescued: 1 }).length).toBeLessThanOrEqual(1);
+    }
+    expect(goalViews(normalizeProgress({ totals: { rescued: 28 } }), null)[0]).toMatchObject({ have: 28, need: 50 });
+  });
+  it('still pays for tricks done before their goal came up', () => {
+    expect(normalizeProgress({ totals: { tricks: 60 } }).steps.tricksAll).toBeUndefined();
+  });
   it('comes back as it was', () => {
     const p = newProgress();
     p.coins = 3000;

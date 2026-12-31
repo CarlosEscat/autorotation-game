@@ -34,3 +34,20 @@ export class RescuePrompts {
     return TEXT[mode][this.step] ?? null;
   }
 }
+
+export const DANGER_TEXT = 'Careful now: hitting a tree or a building at speed ends the run.';
+const DANGER_SECONDS = 6;
+
+/** Shown once, in the first run where a crash counts, until a few seconds after the first input. */
+export class DangerWarning {
+  private left = DANGER_SECONDS;
+
+  get done() {
+    return this.left <= 0;
+  }
+
+  update(started: boolean, dt: number): string | null {
+    if (started) this.left -= dt;
+    return this.done ? null : DANGER_TEXT;
+  }
+}

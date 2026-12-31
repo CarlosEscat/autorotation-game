@@ -276,11 +276,12 @@ export class RescueRun {
 }
 
 /** The Rescue run part of a save: anything from storage in, valid values out. */
-export function normalizeRescue(raw: { rescueBest?: unknown; rescuePromptsSeen?: unknown }): { rescueBest: number; rescuePromptsSeen: boolean } {
+export function normalizeRescue(raw: { rescueBest?: unknown; rescuePromptsSeen?: unknown; rescueDangerSeen?: unknown }): { rescueBest: number; rescuePromptsSeen: boolean; rescueDangerSeen: boolean } {
   const best = raw.rescueBest;
   return {
     rescueBest: typeof best === 'number' && Number.isFinite(best) && best > 0 ? Math.floor(best) : 0,
     rescuePromptsSeen: raw.rescuePromptsSeen === true,
+    rescueDangerSeen: raw.rescueDangerSeen === true,
   };
 }
 
