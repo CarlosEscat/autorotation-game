@@ -7,8 +7,10 @@ import { KEY_WORDS, Mode } from '../game/hints';
 import { MAX_STARS, RANK_TITLES, RATINGS, Requirement, Stars, formatFlightTime, nextRank, ratingsHeld, requirementsFor, totalStars } from '../game/licence';
 import { totalSeconds } from '../game/logbook';
 import { CALLSIGN_MAX, DEFAULT_NAME, NAME_MAX, Pilot, Promotion, cleanName } from '../game/pilot';
-import { GoalView } from '../game/progress';
+import { GoalView, Progress, canAffordNew } from '../game/progress';
 import { BRIEFINGS } from './briefings';
+import { HangarHandlers, PlayHangar } from './hangar';
+import { ICON, SCREWS, attachSwipe, backKey, coin, esc, num, screen } from './parts';
 
 export interface Settings {
   aircraft: AircraftId;
@@ -94,42 +96,11 @@ export const flightSummary = (s: Settings) =>
     TIMES[s.time],
   ].join(' · ');
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
 const stars = (n: number) =>
   `<span class="stars" role="img" aria-label="${n} star${n === 1 ? '' : 's'}">${'★'.repeat(n)}<span class="off">${'★'.repeat(3 - n)}</span></span>`;
 
-const svg = (body: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${body}</svg>`;
-const ICON = {
-  back: svg('<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
-  next: svg('<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'),
-  sound: svg(
-    '<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>' +
-      '<path class="i-on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
-      '<path class="i-off" d="M15.5 9l6 6M21.5 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-  ),
-  gear: svg(
-    [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect x="10.4" y="1.6" width="3.2" height="5" rx="1" fill="currentColor" transform="rotate(${a} 12 12)"/>`).join('') +
-      '<circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="3.4"/>',
-  ),
-  lock: svg('<rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/>'),
-  play: svg('<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>'),
-};
-
-/** Four decorative screws, one per panel corner. */
-const SCREWS = ['tl', 'tr', 'bl', 'br'].map((c) => `<span class="screw ${c}" aria-hidden="true"></span>`).join('');
-
-const backKey = (a = 'back', label = 'Back to main menu') => `<button class="key util back" data-a="${a}" aria-label="${label}">${ICON.back}</button>`;
-
 const toggle = (name: string, label: string) =>
   `<button class="switch" role="switch" aria-checked="true" aria-label="${label}" data-a="switch" data-sw="${name}"><span class="sw-legend">ON</span><span class="sw-slot"><span class="sw-lever"></span></span></button>`;
-
-function screen(parent: HTMLElement, cls: string): HTMLElement {
-  const el = document.createElement('div');
-  el.className = `screen ${cls}`;
-  parent.appendChild(el);
-  return el;
-}
 
 export interface MenuHandlers {
   onPlay(): void;
@@ -146,6 +117,8 @@ export interface MenuHandlers {
   onPilotName(name: string, callsign: string): void;
   onPromotionSeen(): void;
   onScores(): void;
+  /** The hangar where helicopters for Play are bought and chosen. */
+  onOpenHangar(): void;
   /** The player chose the initials for the run on the results screen. */
   onInitials(initials: string): void;
 }
@@ -176,16 +149,11 @@ export interface RescueResult {
   affordable: boolean;
 }
 
-const num = (n: number) => n.toLocaleString('en-US');
-
 /** The goals as a list: a finished one shows what it paid, an open one how far along it is. */
 const goalList = (goals: GoalView[]) =>
   `<ul class="goals">${goals
     .map((g) => `<li class="${g.done ? 'done' : ''}"><span class="goal-mark" aria-label="${g.done ? 'Done' : 'Open'}">${g.done ? '✔' : '○'}</span><span class="goal-text">${esc(g.text)}</span><span class="goal-n">${g.done ? `+${g.pays}` : `${num(g.have)}/${num(g.need)}`}</span></li>`)
     .join('')}</ul>`;
-
-/** How far a finger must travel across the hangar to bring in the next helicopter, px. */
-const SWIPE = 45;
 
 /** Fingers still busy flying when the clock runs out must not change the initials. */
 const ENTRY_GRACE = 600;
@@ -197,7 +165,7 @@ const scoreRow = (e: ScoreEntry | undefined, i: number, current: boolean) =>
 const scoreTable = (scores: ScoreEntry[], currentId = '') =>
   `<table class="hs-table"><caption class="engraved">Top ${BOARD_SIZE} on this device</caption><tbody>${Array.from({ length: BOARD_SIZE }, (_, i) => scoreRow(scores[i], i, !!currentId && scores[i]?.id === currentId)).join('')}</tbody></table>`;
 
-type ScreenName = 'menu' | 'free' | 'tutorial' | 'pause' | 'results' | 'training' | 'briefing' | 'licence' | 'scores';
+type ScreenName = 'menu' | 'free' | 'tutorial' | 'pause' | 'results' | 'training' | 'briefing' | 'licence' | 'scores' | 'hangar';
 
 export class Screens {
   private menu: HTMLElement;
@@ -209,6 +177,10 @@ export class Screens {
   private briefing: HTMLElement;
   private licence: HTMLElement;
   private scores: HTMLElement;
+  private playHangar: PlayHangar;
+  private hangar: HTMLElement;
+  /** Coins and helicopters, kept up to date by the game. */
+  private progress: Progress | null = null;
   /** The run on the results screen, and its initials while they are being entered. */
   private result: RescueResult | null = null;
   private entry: { letters: InitialsEntry; from: number } | null = null;
@@ -217,13 +189,11 @@ export class Screens {
   /** What the licence screen is showing, so its Edit and Cancel keys can redraw it. */
   private licenceOf: { pilot: Pilot; stars: Stars } | null = null;
   private all: HTMLElement[];
-  /** Where a swipe across the hangar began. */
-  private swipeFrom: number | null = null;
 
   constructor(
     parent: HTMLElement,
     private settings: Settings,
-    private handlers: MenuHandlers & { onResume(): void; onRestart(): void; onMenu(): void },
+    private handlers: MenuHandlers & { onResume(): void; onRestart(): void; onMenu(): void; hangar: HangarHandlers },
   ) {
     this.menu = screen(parent, 'menu');
     this.free = screen(parent, 'free');
@@ -234,7 +204,9 @@ export class Screens {
     this.briefing = screen(parent, 'briefing');
     this.licence = screen(parent, 'licence');
     this.scores = screen(parent, 'scores');
-    this.all = [this.menu, this.free, this.tutorial, this.pause, this.results, this.training, this.briefing, this.licence, this.scores];
+    this.playHangar = new PlayHangar(parent, handlers.hangar);
+    this.hangar = this.playHangar.root;
+    this.all = [this.menu, this.free, this.tutorial, this.pause, this.results, this.training, this.briefing, this.licence, this.scores, this.hangar];
     // Typing a name must not reach the game's keys (M mutes, P pauses, Enter confirms).
     this.licence.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement).tagName !== 'INPUT') return;
@@ -280,6 +252,7 @@ export class Screens {
       }
     });
     document.addEventListener('keydown', (e) => {
+      this.playHangar.key(e);
       if (!this.free.classList.contains('visible') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape' && this.sheetOpen()) this.setSheet(false);
       else if (e.key === 'ArrowLeft' && !this.sheetOpen()) this.stepHeli(-1);
@@ -322,6 +295,7 @@ export class Screens {
       else if (a === 'lic-cancel') this.redrawLicence(false);
       else if (a === 'lic-save') this.saveName();
       else if (a === 'scores') this.handlers.onScores();
+      else if (a === 'hangar') this.handlers.onOpenHangar();
       else if (a === 'board') this.showScores(this.result!.scores, this.result!.id);
       else if (a === 'results') this.show('results');
       else if (a === 'ini-edit') this.openEntry();
@@ -351,7 +325,7 @@ export class Screens {
         <button class="key main" data-a="training"><span class="lamp"></span><span class="legend">Training</span><span class="desc">Learn to fly, step by step.</span></button>
         <button class="key main" data-a="free"><span class="lamp"></span><span class="legend">Free flight</span><span class="desc">Pick a helicopter, fly anywhere.</span></button></div>
         <div class="mm-more"><button class="key licence-strip" data-a="licence"></button>
-        <div class="small-keys"><button class="key small" data-a="scores"><span class="legend">High scores</span></button>
+        <div class="small-keys"><button class="key small hangar-key" data-a="hangar"></button><button class="key small" data-a="scores"><span class="legend">High scores</span></button>
           <button class="key small" data-a="howto"><span class="legend">How to fly</span></button></div>
         <p class="disclaimer">An educational arcade prototype. Not a flight-training device, and not a source of approved emergency procedures.</p></div>
       </div>`;
@@ -390,14 +364,7 @@ export class Screens {
         </div>
         <footer class="ff-foot"><button class="key go" data-a="sheet-done"><span class="lamp"></span><span class="legend">Done</span></button></footer>
       </div></div>`;
-    const stage = this.free.querySelector<HTMLElement>('.hg-stage')!;
-    stage.addEventListener('pointerdown', (e) => (this.swipeFrom = (e.target as HTMLElement).closest('button') ? null : e.clientX));
-    window.addEventListener('pointercancel', () => (this.swipeFrom = null));
-    window.addEventListener('pointerup', (e) => {
-      const moved = this.swipeFrom === null ? 0 : e.clientX - this.swipeFrom;
-      this.swipeFrom = null;
-      if (Math.abs(moved) > SWIPE && this.free.classList.contains('visible') && !this.sheetOpen()) this.stepHeli(moved < 0 ? 1 : -1);
-    });
+    attachSwipe(this.free.querySelector<HTMLElement>('.hg-stage')!, (by) => this.stepHeli(by), () => this.free.classList.contains('visible') && !this.sheetOpen());
     // A press on the dimmed scene closes the settings.
     this.free.querySelector('.hg-sheet')!.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) this.setSheet(false);
@@ -423,7 +390,7 @@ export class Screens {
 
   /** The part of the window the helicopter may fill, in pixels. */
   hangarStage(): DOMRect {
-    return this.free.querySelector('.hg-stage')!.getBoundingClientRect();
+    return this.hangar.classList.contains('visible') ? this.playHangar.stage() : this.free.querySelector('.hg-stage')!.getBoundingClientRect();
   }
 
   private sheetOpen() {
@@ -702,7 +669,21 @@ export class Screens {
     for (const el of this.all) el.classList.remove('visible');
     if (which) this[which].classList.add('visible');
     if (this.sheetOpen()) this.setSheet(false);
-    this.handlers.onHangar(which === 'free' ? this.settings.aircraft : null);
+    if (which === 'menu' && this.progress) {
+      const key = this.menu.querySelector<HTMLElement>('.hangar-key')!;
+      key.innerHTML = `<span class="legend">Hangar</span>${coin(this.progress.coins)}`;
+      key.classList.toggle('lit', canAffordNew(this.progress));
+    }
+    this.handlers.onHangar(which === 'free' ? this.settings.aircraft : which === 'hangar' ? this.playHangar.aircraft : null);
+  }
+
+  setProgress(p: Progress) {
+    this.progress = p;
+  }
+
+  showHangar() {
+    this.playHangar.show(this.progress!);
+    this.show('hangar');
   }
 
   /** The end of a Rescue run: one press away from the next, unless the board needs initials first. */
@@ -723,7 +704,7 @@ export class Screens {
         ${r.next ? `<div class="rr-next"><span>Next: ${esc(r.next.name)}</span><span>${r.total >= r.next.price ? 'Ready to buy' : `${num(r.next.price - r.total)} to go`}</span><div class="lesson-bar"><div style="width:${Math.min(100, (100 * r.total) / r.next.price)}%"></div></div></div>` : ''}
       </div>
       <div class="rr-keys"><button class="key main hero" data-a="restart"><span class="lamp"></span><span class="legend">Play again</span><span class="desc">Enter</span></button>
-        <div class="buttons"><button class="btn" data-a="board">High scores</button><button class="btn" data-a="menu">Menu</button></div></div>
+        <div class="buttons"><button class="btn${r.affordable ? ' lit' : ''}" data-a="hangar">Hangar</button><button class="btn" data-a="board">High scores</button><button class="btn" data-a="menu">Menu</button></div></div>
     </div>`;
     this.show('results');
   }

@@ -143,6 +143,13 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - Presses in the first 0.6 s of the results do nothing: they were meant for the flight.
 - The pause menu lists the three goals during a Rescue run only.
 
+### 4.6 The Play hangar
+- Opened by the small **Hangar** key on the main menu, which shows the coin total, or by **Hangar** on the results. The key has a gold edge when there is something new the player can afford. The back key always goes to the main menu.
+- It opens on the helicopter chosen for Play. Arrows, arrow keys or a swipe bring in the others; the scene behind shows the one on show. Facts: Seats, Speed, Agility.
+- Owned: the main key is **Play**, which also makes it the choice for Play. Not owned: a bar with what is still missing, and the price on the main key, disabled while there are too few coins.
+- Buying takes two presses: the first turns the price into "Buy for 1,000?", the second buys. Another helicopter, or 4 s without a press, turns it back. Two presses within 0.35 s count as one.
+- Free flight's hangar is separate: every helicopter is open there, for nothing.
+
 ## 5. State and data
 
 ```ts

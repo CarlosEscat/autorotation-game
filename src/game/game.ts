@@ -16,7 +16,7 @@ import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
 import { Mode } from './hints';
 import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
-import { GoalView, Ledger, PROGRESS, Progress, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, settleGoals } from './progress';
+import { GoalView, Ledger, PROGRESS, Progress, buyAircraft, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, selectAircraft, settleGoals } from './progress';
 import { RESCUE, RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
 import { RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
@@ -218,10 +218,31 @@ export class Game {
         this.screens.showLicence(this.saved.pilot, this.saved.training);
       },
       onScores: () => this.screens.showScores(this.saved.scores),
+      onOpenHangar: () => {
+        // From the results, the run is closed first.
+        if (this.state !== 'menu') this.toMenu();
+        this.screens.showHangar();
+      },
+      hangar: {
+        onLook: (id) => this.enterHangar(id),
+        onBuy: (id) => {
+          if (!buyAircraft(this.saved.play, id)) return false;
+          save(this.saved);
+          this.audio.start();
+          this.audio.fanfare();
+          return true;
+        },
+        onPlay: (id) => {
+          selectAircraft(this.saved.play, id);
+          save(this.saved);
+          this.startRescue();
+        },
+      },
       onInitials: (v) => this.setInitials(v),
       onPromotionSeen: () => this.promotionSeen(),
       onNextLevel: () => this.toBriefing(nextLevelIndex(this.level?.index ?? -1) ?? -1),
     });
+    this.screens.setProgress(this.saved.play);
     attachKeyboard(this.input);
     this.bindActions();
     this.applyMuted();
