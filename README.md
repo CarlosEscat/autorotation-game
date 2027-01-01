@@ -29,7 +29,7 @@ Build and serve the app over HTTPS (or `localhost`). Supported browsers then off
 
 ## Play: the Rescue run
 
-One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s), then drop them at the Lake Helipad. A full load is worth far more than single trips, and every person delivered adds time.
+One press on **Play** starts a run: 90 seconds on the clock, which begins at your first input. People wave from orange smoke; hover low inside the ring for a moment to pick one up (+12 s), then drop them at the Lake Helipad. A full load is worth far more than single trips, and every person delivered adds time. Time won never takes the clock past 90 seconds.
 
 **Crashing ends the run.** The helicopter climbs over hills by itself, but trees, buildings and masts are yours to avoid: brushing one costs a few seconds, hitting one at speed is a crash. What you have delivered still counts. Until you have rescued your first person the game steers clear of everything for you; the first run after that warns you that crashes count.
 
@@ -43,8 +43,8 @@ One press on **Play** starts a run: 90 seconds on the clock, which begins at you
 | --- | --- | --- | --- |
 | Trainer | free | 3 | A bit of everything |
 | Heavy | 1,000 | 5 | Big loads, and fires to put out; slow to turn and stop |
-| BO 105 | 2,000 | 3 | Nimble; a barrel roll scores 25 points and a loop 50, plus 5 coins each, for the first ten in a run |
-| Arrow | 3,500 | 3 | Speed |
+| BO 105 | 2,000 | 3 | Nimble; a barrel roll scores 25 points and a loop 50, plus 5 coins each, for the first ten in a run. In Play a loop needs about 65 ft of height, and is refused below that |
+| Arrow | 3,500 | 4 | Speed |
 
 Six colours cost 150 coins each, bought once for every helicopter. Paint shows in Play and Free flight; lessons keep the original colours. Free flight keeps all four helicopters open to everyone, for nothing.
 
@@ -81,7 +81,7 @@ The model is `src/sim/arcadeModel.ts` and its feel is tuned in `ARCADE_TUNING`.
 | **T** | Cycle the selected landing area (only fields ahead, within 75° of the nose) |
 | **C** | Cockpit / chase camera |
 | **Mouse drag** | Look around |
-| **P / Esc** | Pause |
+| **P / Esc** | Pause (switching to another window pauses too) |
 | **M** | Sound on / off (also a button in the menu, the pause menu and the touch controls; remembered) |
 | **Enter / R** | Fly again from the results screen |
 

@@ -288,6 +288,10 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'flying') this.pause();
     });
+    // Another window in front hides nothing, but takes the keyboard: the clock must not run on without the player.
+    window.addEventListener('blur', () => {
+      if (this.state === 'flying') this.pause();
+    });
 
     // Idle preview behind the menu.
     this.session = new FlightSession(this.world, { ...configFromSettings(this.saved.settings), failureDelay: 1e9 });
@@ -330,7 +334,11 @@ export class Game {
     i.on('mute', () => this.toggleMute());
     for (const kind of ['rollLeft', 'rollRight', 'loop'] as const) {
       i.on(kind, () => {
-        if (this.state === 'flying' && this.session!.startTrick(kind)) this.hud.flash(kind === 'loop' ? 'LOOP' : 'BARREL ROLL', 'info', 1.2);
+        if (this.state !== 'flying') return;
+        const session = this.session!;
+        // In Play a loop that is bound to end in the ground is refused; elsewhere that is the player's to find out.
+        if (this.rescue && kind === 'loop' && session.canTrick && session.state.agl < RESCUE.loopHeight) return this.hud.flash('CLIMB FIRST', 'info', 1.6);
+        if (session.startTrick(kind)) this.hud.flash(kind === 'loop' ? 'LOOP' : 'BARREL ROLL', 'info', 1.2);
       });
     }
   }

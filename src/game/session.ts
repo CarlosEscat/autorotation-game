@@ -202,10 +202,15 @@ export class FlightSession {
     s.collective = lo;
   }
 
-  /** Arcade flight: begins a trick, if this helicopter can do them and is free to start one. */
+  /** Arcade flight: this helicopter does tricks and is free to start one. */
+  get canTrick(): boolean {
+    return this.arcade && this.aircraft.rollRateMax > 0 && this.phase === 'cruise' && !this.landed && !this.motion.trick;
+  }
+
+  /** Arcade flight: begins a trick, if it can. */
   startTrick(kind: TrickKind): boolean {
     const m = this.motion;
-    if (!this.arcade || !this.aircraft.rollRateMax || this.phase !== 'cruise' || this.landed || m.trick) return false;
+    if (!this.canTrick) return false;
     m.trick = newTrick(kind, this.state, m.speed);
     return true;
   }

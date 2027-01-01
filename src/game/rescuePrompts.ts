@@ -1,6 +1,6 @@
 import { HelicopterState } from '../sim/state';
 import { Mode } from './hints';
-import { RescueRun } from './rescue';
+import { RESCUE, RescueRun } from './rescue';
 
 const TEXT: Record<Mode, [string, string, string]> = {
   keyboard: [
@@ -17,14 +17,21 @@ const TEXT: Record<Mode, [string, string, string]> = {
 const MOVED = 10; // m
 const CLIMBED = 5; // m
 
-/** The three things a first-time player learns, each shown until they have done it. */
+/** Shown from the first pickup until the seats are full or someone is delivered. */
+export const loadText = (seats: number) => `Fill all ${seats} seats: a full load pays ${RESCUE.points[seats]}, one person pays ${RESCUE.points[1]}.`;
+
+/** What a first-time player learns: three things to do, each shown until they have done it, then why to fill the seats. */
 export class RescuePrompts {
   private step = 0;
   /** Where the helicopter was when the current prompt appeared. */
   private from: { x: number; y: number; z: number } | null = null;
 
   update(s: HelicopterState, run: RescueRun, mode: Mode): string | null {
-    if (run.aboard > 0 || run.rescued > 0) this.step = 3;
+    if (run.rescued > 0) return null;
+    if (run.aboard > 0) {
+      this.step = 3;
+      return run.aboard < run.seats ? loadText(run.seats) : null;
+    }
     this.from ??= s.pos;
     const done = this.step === 0 ? Math.hypot(s.pos.x - this.from.x, s.pos.z - this.from.z) > MOVED : this.step === 1 && Math.abs(s.pos.y - this.from.y) > CLIMBED;
     if (done) {

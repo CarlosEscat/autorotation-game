@@ -105,7 +105,7 @@ describe('people', () => {
     expect(run.aboard).toBe(0);
     expect(run.hold!.kind).toBe('person');
     expect(run.hold!.progress).toBeCloseTo(1.4 / 1.5, 2);
-    expect(wait(run, over(p), 0.2)).toEqual([{ type: 'pickup', seconds: 12 }]);
+    expect(wait(run, over(p), 0.2)).toEqual([{ type: 'pickup', seconds: 12, full: true }]);
     expect(run.aboard).toBe(1);
   });
 
@@ -137,7 +137,8 @@ describe('scoring', () => {
       const run = new RescueRun(2);
       collect(run, n);
       run.events.length = 0;
-      expect(deliver(run)).toEqual([{ type: 'dropoff', people: n, points, seconds: 8 * n }]);
+      run.timeLeft = 50;
+      expect(deliver(run)).toEqual([{ type: 'dropoff', people: n, points, seconds: 8 * n, full: false }]);
       expect([run.score, run.rescued, run.bestLoad, run.aboard]).toEqual([points, n, n, 0]);
     }
   });
@@ -161,6 +162,19 @@ describe('scoring', () => {
     }
     expect(bonus.slice(0, 5)).toEqual([[12, 8], [11, 7], [10, 6], [9, 5], [8, 4]]);
     expect(bonus[9]).toEqual([4, 4]);
+  });
+});
+
+describe('the clock is never fuller than it began', () => {
+  it('time won past the limit is lost, and the event says so', () => {
+    const run = new RescueRun(1);
+    run.timeLeft = 60;
+    expect(wait(run, over(run.waiting[0]), 1.6)).toEqual([{ type: 'pickup', seconds: 12, full: false }]);
+    expect(run.timeLeft).toBeCloseTo(70.4, 1);
+    run.timeLeft = 85;
+    expect(deliver(run)).toMatchObject([{ type: 'dropoff', seconds: 8, full: true }]);
+    expect(run.timeLeft).toBeGreaterThan(89.8);
+    expect(run.timeLeft).toBeLessThanOrEqual(RESCUE.maxSeconds);
   });
 });
 
@@ -263,6 +277,13 @@ describe('different helicopters', () => {
     collect(run, 4);
     deliver(run);
     expect([run.score, run.report().fullLoads]).toEqual([1700, 1]);
+  });
+  it('the arrow carries four', () => {
+    const run = new RescueRun(1, 'fast');
+    collect(run, 5);
+    expect(run.aboard).toBe(4);
+    deliver(run);
+    expect([run.score, run.report().fullLoads]).toEqual([700, 1]);
   });
   it('fly the run in the helicopter it was made for', () => {
     expect(rescueConfig(new RescueRun(1, 'fast'), false).aircraft).toBe('fast');

@@ -10,8 +10,10 @@ import { FlightConfig, StartOverride } from './session';
 /** The rules of a Rescue run: everything that shapes how long and how tense it is. */
 export const RESCUE = {
   seconds: 90,
+  /** Time won never takes the clock past this, so a good run stays tense. */
+  maxSeconds: 90,
   /** Seats aboard each helicopter, and people waiting on the map at any time. */
-  seats: { light: 3, heavy: 5, fast: 3, stunt: 3 } as Record<AircraftId, number>,
+  seats: { light: 3, heavy: 5, fast: 4, stunt: 3 } as Record<AircraftId, number>,
   waiting: 3,
   /** Hovering this long inside the ring, below this height (m) and speed (m/s), picks up or drops off. */
   holdSeconds: 1.5,
@@ -23,6 +25,8 @@ export const RESCUE = {
   /** Points for a finished trick, and how many of them a run pays for, in points and in coins. */
   trickPoints: { rollLeft: 25, rollRight: 25, loop: 50 } as Record<TrickKind, number>,
   paidTricks: 10,
+  /** A loop loses 12 m, so one begun below this height is refused, m. */
+  loopHeight: 20,
   /** Each section of a fire put out pays points and seconds, and the last one the bonus too. Only helicopters with a water tank get fires. */
   firePoints: 10,
   fireSeconds: 3,
@@ -79,12 +83,13 @@ export interface Person {
   z: number;
 }
 
+/** `full`: the clock was too full to take all of the seconds. */
 export type RescueEvent =
-  | { type: 'pickup'; seconds: number }
-  | { type: 'dropoff'; people: number; points: number; seconds: number }
+  | { type: 'pickup'; seconds: number; full: boolean }
+  | { type: 'dropoff'; people: number; points: number; seconds: number; full: boolean }
   | { type: 'trick'; points: number }
   /** A section of a fire went out; `out` when it was the last. */
-  | { type: 'fire'; points: number; seconds: number; out: boolean }
+  | { type: 'fire'; points: number; seconds: number; full: boolean; out: boolean }
   | { type: 'bump'; seconds: number }
   | { type: 'tick' }
   | { type: 'over' };
@@ -218,13 +223,19 @@ export class RescueRun {
       const points = gone * RESCUE.firePoints + (out ? RESCUE.fireBonus : 0), seconds = gone * RESCUE.fireSeconds;
       this.sectionsOut += gone;
       this.score += points;
-      this.timeLeft += seconds;
-      this.events.push({ type: 'fire', points, seconds, out });
+      this.events.push({ type: 'fire', points, seconds, full: this.addTime(seconds), out });
       if (out) {
         this.firesOut++;
         this.nextFire = RESCUE.fireGap;
       }
     } else if (this.burning === 0 && (this.nextFire -= dt) <= 0) this.startFire();
+  }
+
+  /** Returns whether the clock was too full to take it all. */
+  private addTime(seconds: number): boolean {
+    const full = this.timeLeft + seconds > RESCUE.maxSeconds;
+    this.timeLeft = Math.min(RESCUE.maxSeconds, this.timeLeft + seconds);
+    return full;
   }
 
   private bonus(base: number) {
@@ -289,12 +300,12 @@ export class RescueRun {
   private pickUp(p: Person) {
     const seconds = this.bonus(RESCUE.pickupSeconds);
     this.aboard++;
-    this.timeLeft += seconds;
+    const full = this.addTime(seconds);
     // The new person is placed while the old one still counts, so nobody reappears on the same spot at once.
     const within = reach(this.rescued);
     this.addPerson((q) => apart(q, HELIPAD) <= within);
     this.waiting = this.waiting.filter((w) => w !== p);
-    this.events.push({ type: 'pickup', seconds });
+    this.events.push({ type: 'pickup', seconds, full });
   }
 
   private dropOff() {
@@ -307,8 +318,7 @@ export class RescueRun {
     this.rescued += people;
     this.score += points;
     this.bestLoad = Math.max(this.bestLoad, people);
-    this.timeLeft += seconds;
-    this.events.push({ type: 'dropoff', people, points, seconds });
+    this.events.push({ type: 'dropoff', people, points, seconds, full: this.addTime(seconds) });
   }
 
   /** The helicopter touched something: it costs time, never the run itself. */

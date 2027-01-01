@@ -96,9 +96,8 @@ export class RescueHud {
   pop(e: RescueEvent) {
     if (e.type === 'dropoff' || e.type === 'trick' || e.type === 'fire') this.flyPoints(e.points);
     const [label, kind] =
-      e.type === 'pickup' ? [`+${e.seconds} s`, 'good']
-      : e.type === 'dropoff' ? [`+${e.seconds} s`, 'good']
-      : e.type === 'fire' ? [`${e.out ? 'FIRE OUT  ' : ''}+${e.seconds} s`, 'good']
+      e.type === 'pickup' || e.type === 'dropoff' ? [timeWon(e), 'good']
+      : e.type === 'fire' ? [`${e.out ? 'FIRE OUT  ' : ''}${timeWon(e)}`, 'good']
       : e.type === 'bump' ? [`−${e.seconds} s`, 'bad']
       : ['', ''];
     if (!label) return;
@@ -143,6 +142,8 @@ export class RescueHud {
     };
   }
 }
+
+const timeWon = (e: { seconds: number; full: boolean }) => (e.full ? 'MAX TIME' : `+${e.seconds} s`);
 
 function text(e: HTMLElement, v: string) {
   e.textContent = v;

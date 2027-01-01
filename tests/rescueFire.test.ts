@@ -40,15 +40,16 @@ describe('fires in a rescue run', () => {
 
   it('pay 10 points and 3 seconds a section, and 100 more for the whole fire', () => {
     const run = new RescueRun(1, 'heavy');
+    run.timeLeft = 50;
     douse(run, 1);
-    expect(step(run)).toEqual([{ type: 'fire', points: 10, seconds: 3, out: false }]);
-    expect([run.score, run.timeLeft]).toEqual([10, RESCUE.seconds + 3]);
+    expect(step(run)).toEqual([{ type: 'fire', points: 10, seconds: 3, full: false, out: false }]);
+    expect([run.score, run.timeLeft]).toEqual([10, 53]);
     expect(step(run)).toEqual([]);
     douse(run, 2);
-    expect(step(run)).toEqual([{ type: 'fire', points: 20, seconds: 6, out: false }]);
+    expect(step(run)).toEqual([{ type: 'fire', points: 20, seconds: 6, full: false, out: false }]);
     douse(run, 3);
-    expect(step(run)).toEqual([{ type: 'fire', points: 130, seconds: 9, out: true }]);
-    expect([run.score, run.timeLeft, run.sectionsOut, run.firesOut]).toEqual([160, RESCUE.seconds + 18, 6, 1]);
+    expect(step(run)).toEqual([{ type: 'fire', points: 130, seconds: 9, full: false, out: true }]);
+    expect([run.score, run.timeLeft, run.sectionsOut, run.firesOut]).toEqual([160, 68, 6, 1]);
   });
 
   it('start again elsewhere once the smoke has cleared', () => {

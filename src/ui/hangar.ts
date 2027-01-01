@@ -22,7 +22,7 @@ export interface HangarHandlers {
 const PURPOSE: Record<AircraftId, string> = {
   light: 'A bit of everything',
   heavy: 'Big loads, and fires to put out. Slow to turn and stop',
-  fast: 'The fastest by far, and the easiest to crash',
+  fast: 'The fastest by far, with four seats. Easy to crash',
   stunt: 'Nimble, and scores points for tricks',
 };
 /** The swatches, the helicopter's own colour first. */
