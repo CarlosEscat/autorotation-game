@@ -145,7 +145,7 @@ describe('the BO 105 in Arcade', () => {
         const { yaw } = f.state, y = f.state.pos.y, speed = f.state.groundSpeed;
         expect(f.startTrick(kind)).toBe(true);
         let lowest = 1, t = 0;
-        while (f.inTrick && t < 10) {
+        while (f.trick && t < 10) {
           run(f, SIM_DT / 2, forward);
           lowest = Math.min(lowest, upOf(f.state));
           t += SIM_DT;

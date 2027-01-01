@@ -212,8 +212,9 @@ export class FlightSession {
     return true;
   }
 
-  get inTrick(): boolean {
-    return this.motion.trick !== null;
+  /** The trick being flown, if any. */
+  get trick(): TrickKind | null {
+    return this.motion.trick?.kind ?? null;
   }
 
   /** Free flight only: resting on the skids with the engine running. */

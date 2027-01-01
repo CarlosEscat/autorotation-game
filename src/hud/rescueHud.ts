@@ -86,6 +86,7 @@ export class RescueHud {
     const [label, kind] =
       e.type === 'pickup' ? [`+${e.seconds} s`, 'good']
       : e.type === 'dropoff' ? [`+${e.points}  ·  +${e.seconds} s`, 'great']
+      : e.type === 'trick' ? [`+${e.points}`, 'great']
       : e.type === 'bump' ? [`−${e.seconds} s`, 'bad']
       : ['', ''];
     if (!label) return;

@@ -7,6 +7,7 @@ import { TouchControls, attachLook } from '../input/touch';
 import { CameraMode, GameRenderer } from '../render/renderer';
 import { parkedPose, showroomSpot } from '../render/showroom';
 import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, RPM } from '../sim/aircraft';
+import { TrickKind } from '../sim/tricks';
 import { DEFAULT_SETTINGS, Screens, Settings, configFromSettings, fromAirport, normalizeSettings } from '../ui/screens';
 import { World, createWorld } from '../world/world';
 import { FixedStepper } from './fixedStep';
@@ -186,8 +187,8 @@ export class Game {
   private recorder: LogRecorder | null = null;
   /** The promotion panel is up: Enter and R close it instead of acting on the screen beneath. */
   private promotionOpen = false;
-  /** Rescue run: a trick was under way at the last step. */
-  private wasInTrick = false;
+  /** Rescue run: the trick under way at the last step. */
+  private lastTrick: TrickKind | null = null;
   /** When a run's results appeared, by `performance.now()`. */
   private resultsAt = -Infinity;
 
@@ -471,7 +472,7 @@ export class Game {
     this.renderer.setPads([]);
     this.renderer.setFire(this.session.fire);
     this.renderer.setWind(cfg.windFromDeg, cfg.windKt);
-    this.wasInTrick = false;
+    this.lastTrick = null;
     this.renderer.setNight(cfg.night ?? false);
     this.renderer.setMode('chase');
     this.screens.show(null);
@@ -646,10 +647,10 @@ export class Game {
       run.bump();
       this.bumped(session);
     }
-    if (this.wasInTrick && !session.inTrick && !session.crashed) run.trickDone();
-    this.wasInTrick = session.inTrick;
+    if (this.lastTrick && !session.trick && !session.crashed) run.trickDone(this.lastTrick);
+    this.lastTrick = session.trick;
     if (session.crashed) run.crash(session.crashReason ?? 'Crashed');
-    run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb), dt);
+    run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb || session.trick), dt);
   }
 
   /** Takes the bumps out of the event queue, so each is felt and counted once. */

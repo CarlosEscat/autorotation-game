@@ -1,5 +1,6 @@
 import { AircraftId, M_TO_FT } from '../sim/aircraft';
 import { HelicopterState } from '../sim/state';
+import { TrickKind } from '../sim/tricks';
 import { wrapAngle } from '../sim/vec';
 import { mulberry32 } from '../world/rng';
 import { LAKE } from '../world/world';
@@ -18,6 +19,9 @@ export const RESCUE = {
   maxSpeed: 5,
   /** Points for delivering 0 to 5 people at once. */
   points: [0, 100, 250, 450, 700, 1000],
+  /** Points for a finished trick, and how many of them a run pays for, in points and in coins. */
+  trickPoints: { rollLeft: 25, rollRight: 25, loop: 50 } as Record<TrickKind, number>,
+  paidTricks: 10,
   /** A delivery with this much time left or less is a last-second one, s. */
   lastSeconds: 5,
   /** Seconds won per pickup and per person delivered; one less after every `shrinkEvery` people delivered. */
@@ -56,6 +60,7 @@ export interface Person {
 export type RescueEvent =
   | { type: 'pickup'; seconds: number }
   | { type: 'dropoff'; people: number; points: number; seconds: number }
+  | { type: 'trick'; points: number }
   | { type: 'bump'; seconds: number }
   | { type: 'tick' }
   | { type: 'over' };
@@ -250,8 +255,11 @@ export class RescueRun {
   }
 
   /** A barrel roll or loop was flown to its end. */
-  trickDone(): void {
-    if (!this.over) this.tricks++;
+  trickDone(kind: TrickKind): void {
+    if (this.over || ++this.tricks > RESCUE.paidTricks) return;
+    const points = RESCUE.trickPoints[kind];
+    this.score += points;
+    this.events.push({ type: 'trick', points });
   }
 
   report(): RunReport {

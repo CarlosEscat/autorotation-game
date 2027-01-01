@@ -23,7 +23,7 @@ const PURPOSE: Record<AircraftId, string> = {
   light: 'A bit of everything',
   heavy: 'Brings back big loads, slow to turn and stop',
   fast: 'The fastest by far, and the easiest to crash',
-  stunt: 'Nimble, and earns coins for tricks',
+  stunt: 'Nimble, and scores points for tricks',
 };
 /** The swatches, the helicopter's own colour first. */
 const SWATCHES: (ColourId | null)[] = [null, ...COLOUR_IDS];

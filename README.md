@@ -41,7 +41,7 @@ One press on **Play** starts a run: 90 seconds on the clock, which begins at you
 | --- | --- | --- | --- |
 | Trainer | free | 3 | A bit of everything |
 | Heavy | 1,000 | 5 | Big loads, slow to turn and stop |
-| BO 105 | 2,000 | 3 | Nimble; each trick earns 5 coins, for the first ten in a run |
+| BO 105 | 2,000 | 3 | Nimble; a barrel roll scores 25 points and a loop 50, plus 5 coins each, for the first ten in a run |
 | Arrow | 3,500 | 3 | Speed |
 
 Six colours cost 150 coins each, bought once for every helicopter. Paint shows in Play and Free flight; lessons keep the original colours. Free flight keeps all four helicopters open to everyone, for nothing.

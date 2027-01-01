@@ -295,11 +295,25 @@ describe('what a run is remembered for', () => {
   it('bumps and tricks count until the run is over', () => {
     const run = new RescueRun(1);
     run.bump();
-    run.trickDone();
-    run.trickDone();
+    run.trickDone('loop');
+    run.trickDone('rollLeft');
     run.crash('x');
     run.bump();
-    run.trickDone();
-    expect(run.report()).toMatchObject({ bumps: 1, tricks: 2, ended: 'crash' });
+    run.trickDone('loop');
+    expect(run.report()).toMatchObject({ bumps: 1, tricks: 2, score: 75, ended: 'crash' });
+  });
+  it('a roll scores 25 and a loop 50, at once', () => {
+    const run = new RescueRun(1, 'stunt');
+    for (const [kind, points, total] of [['rollLeft', 25, 25], ['rollRight', 25, 50], ['loop', 50, 100]] as const) {
+      run.trickDone(kind);
+      expect(run.score).toBe(total);
+      expect(run.events.splice(0)).toEqual([{ type: 'trick', points }]);
+    }
+  });
+  it('only the first ten tricks score, but all are counted', () => {
+    const run = new RescueRun(1, 'stunt');
+    for (let i = 0; i < 12; i++) run.trickDone('loop');
+    expect(run.report()).toMatchObject({ score: 500, tricks: 12 });
+    expect(run.events).toHaveLength(10);
   });
 });

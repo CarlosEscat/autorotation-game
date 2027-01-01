@@ -15,7 +15,7 @@ export const PROGRESS = {
   pointsPerCoin: 10,
   /** For each trick flown to its end, and how many of them a run pays for. */
   trickCoins: 5,
-  paidTricks: 10,
+  paidTricks: RESCUE.paidTricks,
   /** For meeting the last step of a goal again, once every step of every goal is done. */
   repeatPays: 100,
 };
