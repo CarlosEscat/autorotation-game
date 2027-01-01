@@ -159,6 +159,16 @@ const LATER_AREAS = new Set(['runway', 'helipad']);
 
 const waterLevelAt = () => baseHeight(LAKE.x, LAKE.z) - 3;
 
+/**
+ * The lake's bank: the lowest the ground may be, `r` m from the middle of the lake. It rises from the lake bed to
+ * a crest above the water, so the lake is closed all round even where the land behind it lies lower than the water.
+ * The crest's height wanders, and the shoreline with it.
+ */
+function bankHeight(x: number, z: number, r: number, waterLevel: number): number {
+  const crest = 1.6 + smoothstep(0.3, 0.7, fbm(x / 110, z / 110, SEED + 21, 2));
+  return waterLevel + lerp(-7, crest, smoothstep(LAKE.r * 0.75, LAKE.r * 1.1, r));
+}
+
 export function createWorld(): World {
   // Each field sits at the average height of the land around it, so it is flush with its
   // surroundings rather than in a bowl or on a mound.
@@ -175,6 +185,7 @@ export function createWorld(): World {
   // and clear the airport.
   const early = areas.filter((a) => !LATER_AREAS.has(a.id));
   // Lookout Hill came later too: its forest keeps its place and rides up the slopes, with the summit cleared.
+  // So did the lake's bank, which lifts the trees standing on it.
   const before = buildTerrain(early, false);
   const obstacles = placeObstacles(early, before.heightAt, before.surfaceAt, before.slopeAt)
     .map((o) => ({ ...o, base: heightAt(o.x, o.z) }))
@@ -234,8 +245,8 @@ function airportBuildings(rwy: LandingArea, heightAt: (x: number, z: number) => 
   ];
 }
 
-/** Height field for the given landing areas, plus the queries that depend on it. */
-function buildTerrain(areas: LandingArea[], withHill = true) {
+/** Height field for the given landing areas, plus the queries that depend on it. `asToday` adds Lookout Hill and the lake's bank. */
+function buildTerrain(areas: LandingArea[], asToday = true) {
   const lakeElev = baseHeight(LAKE.x, LAKE.z);
   const waterLevel = waterLevelAt();
   const ground = areas.filter((a) => a.deckHeight === undefined);
@@ -253,7 +264,11 @@ function buildTerrain(areas: LandingArea[], withHill = true) {
       h = lerp(h, lakeElev - 10, 1 - smoothstep(LAKE.r * 0.55, LAKE.r * 1.15, lr));
       // Blend the ground to each field's level over ~180 m so approaches are gentle slopes, not drop-offs.
       for (const a of ground) h = lerp(h, a.elevation, 1 - smoothstep(12, 180, rectDistance(a, x, z)));
-      if (withHill) h += hillRise(x, z);
+      if (asToday) {
+        h += hillRise(x, z);
+        // Full height to the end of the water, then a gentle slope down to the land behind, before the nearest field.
+        h += Math.max(0, bankHeight(x, z, lr, waterLevel) - h) * (1 - smoothstep(LAKE.r * 1.15, LAKE.r * 1.65, lr));
+      }
       heights[j * n + i] = h;
     }
   }

@@ -119,7 +119,7 @@ function* bakeSteps(world: World, size: number, data: Uint8Array): Generator<voi
   const canopy = canopyGrid(world, size);
   yield;
   const areas = world.areas.filter((a) => a.deckHeight === undefined).map((a) => ({ a, reach: Math.hypot(a.halfWidth, a.halfLength) + 8 }));
-  const lakeR = LAKE.r * 1.3, water = world.waterLevel;
+  const lakeR = LAKE.r * 1.15, water = world.waterLevel;
   const paved = pavedPatches(world).map((p) => ({ p, reach: Math.hypot(p.hw, p.hl) + 3, cos: Math.cos(p.rot), sin: Math.sin(p.rot) }));
   const grass = new THREE.Color(), c = new THREE.Color(), tmp = new THREE.Color();
 
@@ -172,8 +172,10 @@ function* bakeSteps(world: World, size: number, data: Uint8Array): Generator<voi
       }
 
       // Sandy beach round the lake, wet below the waterline, lake bed further down.
-      if (Math.hypot(x - LAKE.x, z - LAKE.z) < lakeR) {
-        const beach = 1 - THREE.MathUtils.smoothstep(y, water + 0.6, water + 2.4);
+      // It ends on top of the bank: the land behind may lie lower than the water, and is meadow.
+      const lr = Math.hypot(x - LAKE.x, z - LAKE.z);
+      if (lr < lakeR) {
+        const beach = (1 - THREE.MathUtils.smoothstep(y, water + 0.6, water + 2.4)) * (1 - THREE.MathUtils.smoothstep(lr, LAKE.r * 1.02, lakeR));
         const beachNoise = 0.85 + 0.3 * valueNoise(x / 14, z / 14, 33);
         c.lerp(SAND, Math.min(1, beach * beachNoise));
         if (y < water) c.lerp(WET_SAND, THREE.MathUtils.smoothstep(water - y, 0, 1)).lerp(LAKE_BED, THREE.MathUtils.smoothstep(water - y, 1, 6));
@@ -295,8 +297,8 @@ export function buildWater(world: World): THREE.Mesh {
     const x = p.getX(i) + LAKE.x, z = p.getZ(i) + LAKE.z;
     const depth = world.waterLevel - world.heightAt(x, z);
     c.copy(shallow).lerp(deep, THREE.MathUtils.smoothstep(depth, 0.5, 9));
-    // Only the lake itself: low ground elsewhere in the square stays dry.
-    const inLake = 1 - THREE.MathUtils.smoothstep(Math.hypot(p.getX(i), p.getZ(i)), LAKE.r * 1.02, R);
+    // Only the lake itself: it fades out under the bank, and low ground elsewhere in the square stays dry.
+    const inLake = 1 - THREE.MathUtils.smoothstep(Math.hypot(p.getX(i), p.getZ(i)), LAKE.r * 1.08, R);
     rgba.set([c.r, c.g, c.b, (0.35 + 0.6 * THREE.MathUtils.smoothstep(depth, 0, 2.5)) * inLake], i * 4);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
