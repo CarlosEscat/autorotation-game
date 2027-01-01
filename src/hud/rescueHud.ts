@@ -6,12 +6,17 @@ const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad:
 const BLOCKED = { high: 'Go lower', fast: 'Slow down' };
 const POP_SECONDS = 1.6;
 const GOAL_SECONDS = 2.5;
+/** Points show where the player is looking, then fly to the score: the whole trip, and the part of it spent waiting to be read. */
+const FLIGHT_SECONDS = 1.15;
+const FLIGHT_WAIT = 0.5;
 
 /** Clock, score, seats and arrows of a Rescue run. Purely presentational. */
 export class RescueHud {
   readonly root: HTMLElement;
   private els: Record<string, HTMLElement> = {};
   private shown = new Map<string, string>();
+  /** Points on their way to the score, which counts them only once they arrive. */
+  private flying = new Map<HTMLElement, number>();
 
   constructor(parent: HTMLElement) {
     this.root = document.createElement('div');
@@ -27,7 +32,8 @@ export class RescueHud {
       <div class="rh-note" data-k="note"></div>
       <div class="rh-hold" data-k="hold"><div data-k="hold-text"></div><div class="lesson-bar"><div data-k="hold-bar"></div></div></div>
       <div class="rh-goals" data-k="goals" aria-live="polite"></div>
-      <div class="rh-pops" data-k="pops" aria-live="polite"></div>`;
+      <div class="rh-pops" data-k="pops" aria-live="polite"></div>
+      <div class="rh-flights" data-k="flights" aria-live="polite"></div>`;
     parent.appendChild(this.root);
     for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.els[e.dataset.k!] = e;
   }
@@ -37,6 +43,8 @@ export class RescueHud {
     if (!v) {
       this.els.pops.replaceChildren();
       this.els.goals.replaceChildren();
+      this.els.flights.replaceChildren();
+      this.flying.clear();
     }
   }
 
@@ -52,7 +60,9 @@ export class RescueHud {
     const left = Math.ceil(run.timeLeft);
     this.set('clock', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, text);
     this.set('clock', run.timeLeft <= 10 ? 'low' : '', state);
-    this.set('score', String(run.score), text);
+    let onTheWay = 0;
+    for (const points of this.flying.values()) onTheWay += points;
+    this.set('score', String(run.score - onTheWay), text);
     this.set('seats', `${run.aboard}/${run.seats}`, seats);
     const guides = run.guide(s);
     for (let i = 0; i < 2; i++) {
@@ -83,10 +93,10 @@ export class RescueHud {
 
   /** A short floating note for what just happened. */
   pop(e: RescueEvent) {
+    if (e.type === 'dropoff' || e.type === 'trick') this.flyPoints(e.points);
     const [label, kind] =
       e.type === 'pickup' ? [`+${e.seconds} s`, 'good']
-      : e.type === 'dropoff' ? [`+${e.points}  ·  +${e.seconds} s`, 'great']
-      : e.type === 'trick' ? [`+${e.points}`, 'great']
+      : e.type === 'dropoff' ? [`+${e.seconds} s`, 'good']
       : e.type === 'bump' ? [`−${e.seconds} s`, 'bad']
       : ['', ''];
     if (!label) return;
@@ -95,6 +105,38 @@ export class RescueHud {
     el.textContent = label;
     this.els.pops.appendChild(el);
     setTimeout(() => el.remove(), POP_SECONDS * 1000);
+  }
+
+  /** Points pop up mid-screen and fly into the score. */
+  private flyPoints(points: number) {
+    const el = document.createElement('div');
+    el.className = 'rh-pop rh-flight great';
+    el.textContent = `+${points}`;
+    this.els.flights.appendChild(el);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setTimeout(() => el.remove(), POP_SECONDS * 1000);
+      return;
+    }
+    this.flying.set(el, points);
+    const from = this.els.flights.getBoundingClientRect(), to = this.els.score.getBoundingClientRect();
+    const x = to.left + to.width / 2 - from.left, y = to.top + to.height / 2 - from.top;
+    const at = (dx: number, dy: number, scale: number) => `translate(${dx}px, ${dy}px) translate(-50%, -50%) scale(${scale})`;
+    const wait = FLIGHT_WAIT / FLIGHT_SECONDS;
+    const flight = el.animate(
+      [
+        { opacity: 0, transform: at(0, 0, 0.7), offset: 0 },
+        { opacity: 1, transform: at(0, 0, 1.15), offset: wait * 0.4 },
+        { opacity: 1, transform: at(0, 0, 1), offset: wait, easing: 'cubic-bezier(0.5, 0, 0.8, 0.6)' },
+        { opacity: 1, transform: at(x, y, 0.5), offset: 1 },
+      ],
+      { duration: FLIGHT_SECONDS * 1000, fill: 'forwards' },
+    );
+    flight.onfinish = () => {
+      el.remove();
+      // Nothing to add when the run ended first.
+      if (!this.flying.delete(el)) return;
+      this.els.score.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)', color: 'var(--green)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 350, easing: 'ease-out' });
+    };
   }
 }
 

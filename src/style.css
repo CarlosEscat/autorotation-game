@@ -136,6 +136,9 @@ body.arcade :is(.gauge.rpm, .gauge.coll, .hud-center, .hdg, .readout[data-box='v
 .rh-pop.good { color: var(--accent); }
 .rh-pop.great { color: var(--green); }
 .rh-pop.bad { color: var(--red); }
+/* A point just above the other notes; the points are centred on it and fly from there to the score. */
+.rh-flights { position: absolute; top: calc(36% - clamp(18px, 3vw, 28px)); left: 50%; width: 0; height: 0; }
+.rh-flight { position: absolute; top: 0; left: 0; transform: translate(-50%, -50%); animation: none; }
 @keyframes rh-rise { 0% { opacity: 0; transform: scale(0.7); } 12% { opacity: 1; transform: scale(1.1); } 25% { transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-40px); } }
 @media (prefers-reduced-motion: reduce) {
   .rh-clock[data-s='low'] { animation: none; }
