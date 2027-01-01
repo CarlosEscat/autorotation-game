@@ -32,14 +32,14 @@ It always comes last, after the four helicopters, and has four states:
 
 | State | Model | Text | Main key |
 | --- | --- | --- | --- |
-| Not all four helicopters owned | Black shape | **???** "Something is out there. Own all four helicopters to learn more." | Disabled |
-| All four owned | Black shape | **Strange beacon** "It picks up a signal, but only at night." | 5,000 coins, two presses as for a helicopter |
-| Beacon bought | Black shape, lights pulsing | **The Visitor** "Follow the signal." | Start mission |
+| Not all four helicopters owned | Sealed crate | **???** "Something is out there. Own all four helicopters to learn more." | Disabled |
+| All four owned | Sealed crate | **Strange beacon** "It picks up a signal, but only at night." | 5,000 coins, two presses as for a helicopter |
+| Beacon bought | The crate, light pulsing between its boards | **Unknown signal** "Someone out there needs help. Find them tonight." | Start mission |
 | Mission won | The UFO | **UFO** and its facts | Play |
 
 - Price: 5,000 **(call)**, in the `PROGRESS` table. A first guess, to be tuned from real runs.
 - On the results screen, NEXT shows "??? 5,000" once all four helicopters are owned, and the Hangar key lights up when it can be afforded.
-- Paint is disabled until the UFO is won. After that its hull takes the same colours **(call)**.
+- There are no paint swatches until the UFO is won. After that its hull takes the same colours **(call)**.
 
 ## 2. The mission
 
@@ -107,7 +107,7 @@ Then a card:
 - `src/sim/aircraft.ts`, `src/sim/arcadeModel.ts`: a fifth type, `ufo`, with its Arcade tuning. Every list that walks all types needs checking: both hangars, flight times in the pilot file, paint, high scores.
 - `src/game/rescue.ts`: seats and pickup height per aircraft.
 - `src/game/game.ts`: starting, pausing, restarting and ending the mission.
-- New `src/render/ufoModel.ts`: one model for the silhouette, the wreck and the prize. It gives the renderer empty rotor parts.
+- New `src/render/ufoModel.ts`: one model for the wreck and the prize. It gives the renderer empty rotor parts.
 - `src/render/rescueFx.ts`: draws the pilot, the cells and the wreck's ring. Its four places (three people and the helipad) match three cells and the wreck.
 - `src/ui/hangar.ts`, `src/ui/screens.ts`, `src/hud/`, `src/audio/audio.ts`: the states, screens, signal bars and sounds above.
 - Saves: `beacon`, and a second score list. Older saves load with nothing lost; a save that has the UFO without the beacon loses the UFO.

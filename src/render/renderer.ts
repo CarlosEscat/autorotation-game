@@ -11,7 +11,7 @@ import { bodyMaterial, clearGrey, greyOut, paintBody } from './bodyPaint';
 import { CrashFx, CrashImpact } from './crashFx';
 import { LANDING_LIGHT_POWER } from './heliLights';
 import { RescueFx } from './rescueFx';
-import { Shape, pulse, silhouette } from './silhouette';
+import { CRATE, Secret, SecretCrate } from './secretCrate';
 import { VisitorFx } from './visitorFx';
 import { FAREWELL } from '../game/farewell';
 import { VISITOR, VisitorMission } from '../game/visitor';
@@ -80,7 +80,9 @@ export class GameRenderer {
   readonly camera: THREE.PerspectiveCamera;
   /** One model per helicopter type, built on first use; `heli` is the one on screen. */
   private models = new Map<AircraftSpec, HelicopterModel>();
-  private ufoShape: Shape | null = null;
+  /** The crate that stands in for the UFO while it is a secret. */
+  private crate: SecretCrate | null = null;
+  private secret: Secret | null = null;
   private heli: HelicopterModel;
   private heliSpec: AircraftSpec = AIRCRAFT;
   private beacon: THREE.Group;
@@ -251,7 +253,7 @@ export class GameRenderer {
       built.lights.spot.castShadow = built.lights.panelGlow.castShadow = false;
       this.scene.add(built.root);
       this.models.set(spec, built);
-      if (spec === UFO) silhouette(built.exterior, this.ufoShape);
+      if (spec === UFO) this.placeCrate(built);
     }
     return m;
   }
@@ -264,7 +266,7 @@ export class GameRenderer {
     this.heliSpec = spec;
     this.crashFx.prepare(spec, this.heli.exterior);
     this.heli.root.visible = true;
-    this.shadow.scale.setScalar(spec.rotorRadius / AIRCRAFT.rotorRadius);
+    this.sizeShadow();
     this.syncHeliLights();
     this.setMode(this.mode);
   }
@@ -274,11 +276,27 @@ export class GameRenderer {
     greyOut(id);
   }
 
-  /** Shows the UFO as a black shape, while it is a secret; null shows it as it is. */
-  setUfoShape(shape: Shape | null) {
-    this.ufoShape = shape;
+  /** Shows a crate in place of the UFO, while it is a secret; null shows the UFO. */
+  setSecret(secret: Secret | null) {
+    this.secret = secret;
     const m = this.models.get(UFO);
-    if (m) silhouette(m.exterior, shape);
+    if (m) this.placeCrate(m);
+    this.sizeShadow();
+  }
+
+  private placeCrate(ufo: HelicopterModel) {
+    if (this.secret && !this.crate) {
+      this.crate = new SecretCrate();
+      this.crate.group.position.y = -UFO.skidHeight;
+      ufo.root.add(this.crate.group);
+    }
+    if (this.crate) this.crate.group.visible = !!this.secret;
+  }
+
+  /** The soft shadow is as wide as what stands on it. */
+  private sizeShadow() {
+    const crated = this.secret && this.heliSpec === UFO;
+    this.shadow.scale.setScalar((crated ? CRATE.width * 0.7 : this.heliSpec.rotorRadius) / AIRCRAFT.rotorRadius);
   }
 
   /** Paints a helicopter's body, and the wreck it would leave; null gives back its own colour. */
@@ -567,7 +585,8 @@ export class GameRenderer {
     h.rotor.rotation.y = this.rotorAngle;
     h.tailRotor.rotation.x = this.tailAngle;
 
-    if (h.spinner) pulse(performance.now() / 1000, this.calm.matches);
+    const crated = this.secret !== null && A === UFO;
+    if (crated) this.crate?.update(this.secret!, performance.now() / 1000, this.calm.matches);
     if (h.spinner && !this.calm.matches) h.spinner.rotation.y += SPINNER_RATE * frameDt;
     if (h.beam) {
       h.beam.visible = !!this.beamAt && !wrecked;
@@ -603,7 +622,7 @@ export class GameRenderer {
     // Turned back twice as far as its parent turns, the lower rotor goes round the other way.
     for (const r of h.counterRotors) r.rotation.y = -2 * r.parent!.rotation.y;
     h.cockpit.visible = cockpit;
-    h.exterior.visible = !cockpit;
+    h.exterior.visible = !cockpit && !crated;
     // The moon is too dim to cast a shadow worth its cost.
     const realShadow = this.shadows && !this.night;
     h.shadowProxy.visible = cockpit && realShadow;

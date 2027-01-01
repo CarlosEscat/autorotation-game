@@ -34,7 +34,7 @@ const PURPOSE: Record<AircraftId, string> = {
 const SECRET: Record<Exclude<VisitorState, 'won'>, { name: string; blurb: string }> = {
   hidden: { name: '???', blurb: 'Something is out there. Own all four helicopters to learn more.' },
   forSale: { name: 'Strange beacon', blurb: 'It picks up a signal, but only at night.' },
-  ready: { name: 'The Visitor', blurb: 'Follow the signal.' },
+  ready: { name: 'Unknown signal', blurb: 'Someone out there needs help. Find them tonight.' },
 };
 /** The swatches, the helicopter's own colour first. */
 const SWATCHES: (ColourId | null)[] = [null, ...COLOUR_IDS];
@@ -202,6 +202,8 @@ export class PlayHangar {
   }
 
   private syncPaint() {
+    // There is nothing to paint on a crate.
+    this.q('.hg-paint').hidden = this.secret !== null;
     const p = this.progress!, worn = this.tried ?? p.paint[this.id] ?? null, locked = !p.owned.includes(this.id);
     this.root.querySelectorAll<HTMLButtonElement>('.swatch').forEach((el, i) => {
       const c = SWATCHES[i], owned = !c || p.colours.includes(c);

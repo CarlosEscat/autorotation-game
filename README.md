@@ -48,7 +48,7 @@ One press on **Play** starts a run: 90 seconds on the clock, which begins at you
 
 Six colours cost 150 coins each, bought once for every helicopter. Paint shows in Play and Free flight; lessons keep the original colours. Free flight keeps all four helicopters open to everyone, for nothing.
 
-**The final mission.** The last place in the hangar shows only "???". Once every helicopter is yours it sells a beacon for 5,000 coins, which opens a night rescue with three minutes on the clock. You take off from the airport in low cloud and mist, with the crash site at least 700 m away and about 300 m of sight. Follow a signal that gets stronger as you come closer and point at it, pick up a stranded visitor, collect three power cells and bring them back to the wreck. Any helicopter will do, and trying again is free. The mission wins you the **UFO**: it turns as well as the BO 105 and flies faster (185 kt), and it has four seats and a beam that picks people up from 80 ft. Its runs have a high score board of their own, so the helicopters' records stand. Its runs are always flown at night, and it flies on Arcade only.
+**The final mission.** The last place in the hangar shows only a sealed crate marked "???". Once every helicopter is yours it sells a beacon for 5,000 coins, which opens a night rescue with three minutes on the clock. You take off from the airport in low cloud and mist, with the crash site at least 700 m away and about 300 m of sight. Follow a signal that gets stronger as you come closer and point at it, pick up a stranded visitor, collect three power cells and bring them back to the wreck. Any helicopter will do, and trying again is free. The mission wins you the **UFO**: it turns as well as the BO 105 and flies faster (185 kt), and it has four seats and a beam that picks people up from 80 ft. Its runs have a high score board of their own, so the helicopters' records stand. Its runs are always flown at night, and it flies on Arcade only.
 
 The ten best runs are kept in the browser, signed with three initials, under **High scores** (`src/game/highScores.ts`). The numbers to tune are in tables: the rules of a run in `src/game/rescue.ts` (`RESCUE`), prices and rewards in `src/game/progress.ts` (`PROGRESS`, with the goals below it), the final mission in `src/game/visitor.ts` (`VISITOR`) and its ending in `src/game/farewell.ts` (`FAREWELL`).
 
@@ -160,7 +160,7 @@ src/
   input/          InputManager (single source of ControlInputs), keyboard, touch
   render/         Three.js scene, cockpit and helicopter model, terrain/tree meshes
                   night.ts: moonlit sky and glowing lights; heliLights.ts: position lights, beacon, landing light
-                  ufoModel.ts, visitorFx.ts, silhouette.ts: the UFO, the final mission and the hangar's secret
+                  ufoModel.ts, visitorFx.ts, secretCrate.ts: the UFO, the final mission and the hangar's secret
   hud/            HTML/CSS HUD overlay
   ui/             Menu, hangars, tutorial, pause and results screens
   audio/          Procedural WebAudio (rotor, horns, impacts)

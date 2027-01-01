@@ -366,6 +366,7 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 .hg-setup { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .hg-coins { font-size: 20px; font-weight: 700; color: #ffd45e; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .hg-paint { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.hg-paint[hidden] { display: none; }
 .hg-paint-name { margin-right: 6px; font-size: 16px; color: var(--legend-2); }
 .swatch { position: relative; flex: 0 1 40px; min-width: 0; height: 40px; padding: 0; border: 2px solid rgba(255, 255, 255, 0.28); border-radius: 8px; background: var(--c); cursor: pointer; touch-action: manipulation; }
 .swatch:focus-visible { outline: 3px solid var(--lit-cyan); outline-offset: 3px; }

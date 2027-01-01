@@ -547,10 +547,10 @@ export class Game {
     for (const id of AIRCRAFT_IDS) this.renderer.setPaint(id, own ? null : (this.saved.play.paint[id] ?? null));
   }
 
-  /** The UFO is only a black shape until it is won. */
+  /** A sealed crate stands in for the UFO until it is won, and glows once the mission is open. */
   private hideUfo() {
     const state = visitorState(this.saved.play);
-    this.renderer.setUfoShape(state === 'won' ? null : state === 'ready' ? 'lit' : 'dark');
+    this.renderer.setSecret(state === 'won' ? null : state === 'ready' ? 'glowing' : 'shut');
   }
 
   /** Parks a helicopter outside the hangar, in daylight and with its rotor still, for either hangar. */

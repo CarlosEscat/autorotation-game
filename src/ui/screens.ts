@@ -804,7 +804,7 @@ export class Screens {
   showVisitorResult(reason: string | null) {
     this.results.innerHTML = `<div class="panel small results-panel">${SCREWS}
       <div class="outcome crash">${reason ? 'CRASH' : 'SIGNAL LOST'}</div>
-      <div class="reason">${esc(reason ?? 'The signal is fading. The visitor is still out there.')}</div>
+      <div class="reason">${esc(reason ?? 'The signal is fading. Someone is still out there.')}</div>
       <div class="buttons"><button class="btn primary" data-a="restart">Try again <small>(Enter)</small></button><button class="btn" data-a="hangar">Hangar</button></div>
     </div>`;
     this.show('results');
