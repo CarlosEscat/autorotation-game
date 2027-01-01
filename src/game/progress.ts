@@ -188,8 +188,9 @@ export function selectAircraft(p: Progress, id: AircraftId): boolean {
   return true;
 }
 
-/** Paints a helicopter in a colour the player has bought; null gives back its own colours. */
+/** Paints a helicopter the player owns in a colour they have bought; null gives back its own colours. */
 export function setPaint(p: Progress, id: AircraftId, c: ColourId | null): boolean {
+  if (!p.owned.includes(id)) return false;
   if (c === null) delete p.paint[id];
   else if (p.colours.includes(c)) p.paint[id] = c;
   else return false;

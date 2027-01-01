@@ -127,6 +127,7 @@ describe('buying', () => {
     expect(setPaint(p, 'light', 'green')).toBe(false);
     p.colours.push('green');
     expect(setPaint(p, 'light', 'green')).toBe(true);
+    expect(setPaint(p, 'heavy', 'green')).toBe(false); // not bought yet
     expect(p.paint).toEqual({ light: 'green' });
     expect(setPaint(p, 'light', null)).toBe(true);
     expect([p.aircraft, p.paint]).toEqual(['light', {}]);

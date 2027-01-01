@@ -230,10 +230,15 @@ export class Game {
         this.screens.showHangar();
       },
       hangar: {
-        onLook: (id) => this.enterHangar(id),
+        onLook: (id) => {
+          this.enterHangar(id);
+          if (!this.saved.play.owned.includes(id)) this.renderer.greyOut(id);
+        },
         onBuy: (id) => {
           if (!buyAircraft(this.saved.play, id)) return false;
           save(this.saved);
+          this.paintAll(); // no longer grey
+          this.undrawn = IDLE_FRAME;
           this.audio.start();
           this.audio.fanfare();
           return true;

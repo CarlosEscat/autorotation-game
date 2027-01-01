@@ -357,6 +357,8 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
 .swatch[aria-pressed='true'] { border-color: var(--legend); box-shadow: 0 0 0 2px var(--lit-green); }
 /* Not bought yet: a coin in the corner. */
 .swatch.unowned::after { content: ''; position: absolute; right: -4px; bottom: -4px; width: 13px; height: 13px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe9a3, #e8b530 55%, #a87a12); box-shadow: 0 0 0 1.5px #1c1e20; }
+/* A locked helicopter cannot be painted. */
+.swatch:disabled { opacity: 0.35; filter: grayscale(1); cursor: default; }
 .hg-saving { min-width: 0; font-size: 16px; color: var(--legend-2b); }
 .hg-saving .lesson-bar { height: 8px; }
 .play-hangar .key.go { min-width: 200px; }

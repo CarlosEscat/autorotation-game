@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { COLOUR_IDS } from '../src/game/progress';
-import { bodyMaterial, paintBody } from '../src/render/bodyPaint';
+import { bodyMaterial, clearGrey, greyOut, paintBody } from '../src/render/bodyPaint';
 import { CrashFx } from '../src/render/crashFx';
 import { EXTERIORS, HELI } from '../src/render/helicopterModel';
 import { PAINTS } from '../src/render/materials';
@@ -29,6 +29,21 @@ describe('body paint', () => {
     for (const id of AIRCRAFT_IDS) for (const c of COLOUR_IDS) paintBody(id, c);
     for (const id of AIRCRAFT_IDS) paintBody(id, null);
     expect(colours()).toEqual(before);
+  });
+
+  it('leaves no colour on a locked helicopter, and comes back', () => {
+    const all = () => Object.values(HELI).map((m) => m.color.getHex()), before = all();
+    for (const id of AIRCRAFT_IDS) {
+      greyOut(id);
+      EXTERIORS[id](AIRCRAFT_TYPES[id].spec).exterior.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
+        const { r, g, b } = o.material.color;
+        expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(0.06);
+      });
+      clearGrey();
+      paintBody(id, null);
+      expect(all()).toEqual(before);
+    }
   });
 
   it('shows on a wreck that was built before the paint changed', () => {

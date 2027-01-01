@@ -174,12 +174,13 @@ export class PlayHangar {
   }
 
   private syncPaint() {
-    const p = this.progress!, worn = this.tried ?? p.paint[this.id] ?? null;
-    this.root.querySelectorAll<HTMLElement>('.swatch').forEach((el, i) => {
+    const p = this.progress!, worn = this.tried ?? p.paint[this.id] ?? null, locked = !p.owned.includes(this.id);
+    this.root.querySelectorAll<HTMLButtonElement>('.swatch').forEach((el, i) => {
       const c = SWATCHES[i], owned = !c || p.colours.includes(c);
       if (!c) el.style.setProperty('--c', css(BODY_COLOURS[this.id]));
       el.classList.toggle('unowned', !owned);
-      el.setAttribute('aria-pressed', String(c === worn));
+      el.disabled = locked; // only a helicopter of your own can be painted
+      el.setAttribute('aria-pressed', String(!locked && c === worn));
       el.setAttribute('aria-label', `${colourName(c)}, ${owned ? 'owned' : `${PROGRESS.colourPrice} coins`}`);
     });
   }

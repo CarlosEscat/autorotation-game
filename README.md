@@ -35,7 +35,7 @@ One press on **Play** starts a run: 90 seconds on the clock, which begins at you
 
 **Coins and goals.** Every ten points earn a coin, and three goals at a time ("Deliver 1 full load", "Score 1,500 in one run") pay 50 to 200 coins each. A finished goal gives way to the next, harder one before the following run.
 
-**The hangar** (from the menu or the results) is where coins are spent. The Trainer is free; the others differ in what they are good at:
+**The hangar** (from the menu or the results) is where coins are spent. Helicopters you have not bought are shown in grey and cannot be painted until you buy them. The Trainer is free; the others differ in what they are good at:
 
 | Helicopter | Coins | Seats | For |
 | --- | --- | --- | --- |

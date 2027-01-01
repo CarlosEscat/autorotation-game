@@ -7,7 +7,7 @@ import { HelicopterModel, buildHelicopter } from './helicopterModel';
 import { WaterSpray } from './waterSpray';
 import { FireFx } from './fireFx';
 import { ColourId } from '../game/progress';
-import { bodyMaterial, paintBody } from './bodyPaint';
+import { bodyMaterial, clearGrey, greyOut, paintBody } from './bodyPaint';
 import { CrashFx, CrashImpact } from './crashFx';
 import { LANDING_LIGHT_POWER } from './heliLights';
 import { RescueFx } from './rescueFx';
@@ -247,8 +247,14 @@ export class GameRenderer {
     this.setMode(this.mode);
   }
 
+  /** Shows a helicopter in grey, as one still to buy, until a helicopter is painted again. */
+  greyOut(id: AircraftId) {
+    greyOut(id);
+  }
+
   /** Paints a helicopter's body, and the wreck it would leave; null gives back its own colour. */
   setPaint(id: AircraftId, c: ColourId | null) {
+    clearGrey();
     paintBody(id, c);
     this.crashFx.repaint(bodyMaterial(id));
   }
