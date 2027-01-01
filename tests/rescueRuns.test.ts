@@ -27,10 +27,11 @@ describe('whole rescue runs', () => {
     expect(f.arcade).toBe(true);
   });
 
-  it('leaves the water tank of the heavy behind', () => {
+  it('the heavy starts with a full tank and can drop it', () => {
     const f = new FlightSession(world, rescueConfig(new RescueRun(1, 'heavy'), true));
+    expect(f.waterLevel).toBe(1);
     f.step({ ...neutralControls(), dropWater: true }, SIM_DT);
-    expect([f.waterLevel, f.water, f.dropping]).toEqual([null, 0, false]);
+    expect(f.dropping).toBe(true);
   });
 
   it('a slow player rescues someone, a good one lasts longer, and every run ends', () => {

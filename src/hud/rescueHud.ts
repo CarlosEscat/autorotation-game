@@ -2,7 +2,7 @@ import { GoalView } from '../game/progress';
 import { GuidePoint, RescueEvent, RescueRun } from '../game/rescue';
 import { HelicopterState } from '../sim/state';
 
-const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad: 'HELIPAD' };
+const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad: 'HELIPAD', fire: 'FIRE' };
 const BLOCKED = { high: 'Go lower', fast: 'Slow down' };
 const POP_SECONDS = 1.6;
 const GOAL_SECONDS = 2.5;
@@ -28,7 +28,7 @@ export class RescueHud {
         <div class="rh-clock" data-k="clock">1:30</div>
         <div class="rh-box"><div class="g-label">ABOARD</div><div class="rh-seats" data-k="seats"></div></div>
       </div>
-      <div class="rh-guides">${guide('g0')}${guide('g1')}</div>
+      <div class="rh-guides">${guide('g0')}${guide('g1')}${guide('g2')}</div>
       <div class="rh-note" data-k="note"></div>
       <div class="rh-hold" data-k="hold"><div data-k="hold-text"></div><div class="lesson-bar"><div data-k="hold-bar"></div></div></div>
       <div class="rh-goals" data-k="goals" aria-live="polite"></div>
@@ -56,7 +56,8 @@ export class RescueHud {
     write(this.els[key], value);
   }
 
-  update(run: RescueRun, s: HelicopterState, prompt: string | null) {
+  /** `dry`: the helicopter has a water tank and it is empty. */
+  update(run: RescueRun, s: HelicopterState, prompt: string | null, dry = false) {
     const left = Math.ceil(run.timeLeft);
     this.set('clock', `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, text);
     this.set('clock', run.timeLeft <= 10 ? 'low' : '', state);
@@ -65,7 +66,7 @@ export class RescueHud {
     this.set('score', String(run.score - onTheWay), text);
     this.set('seats', `${run.aboard}/${run.seats}`, seats);
     const guides = run.guide(s);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       const g = guides[i];
       this.set(`g${i}`, g ? g.kind : 'none', state);
       if (!g) continue;
@@ -74,7 +75,7 @@ export class RescueHud {
       this.set(`g${i}-arrow`, `rotate(${((g.bearing * 180) / Math.PI).toFixed(0)}deg)`, turn);
     }
     const full = run.aboard === run.seats && !run.hold;
-    this.set('note', run.blocked ? BLOCKED[run.blocked] : prompt ?? (full ? 'FULL: go to the helipad' : ''), text);
+    this.set('note', run.blocked ? BLOCKED[run.blocked] : prompt ?? (full ? 'FULL: go to the helipad' : dry ? 'NO WATER: hover low over the lake' : ''), text);
     this.set('hold', run.hold ? 'on' : '', state);
     if (run.hold) {
       this.set('hold-text', run.hold.kind === 'pad' ? 'Dropping off' : 'Climbing aboard', text);
@@ -93,10 +94,11 @@ export class RescueHud {
 
   /** A short floating note for what just happened. */
   pop(e: RescueEvent) {
-    if (e.type === 'dropoff' || e.type === 'trick') this.flyPoints(e.points);
+    if (e.type === 'dropoff' || e.type === 'trick' || e.type === 'fire') this.flyPoints(e.points);
     const [label, kind] =
       e.type === 'pickup' ? [`+${e.seconds} s`, 'good']
       : e.type === 'dropoff' ? [`+${e.seconds} s`, 'good']
+      : e.type === 'fire' ? [`${e.out ? 'FIRE OUT  ' : ''}+${e.seconds} s`, 'good']
       : e.type === 'bump' ? [`−${e.seconds} s`, 'bad']
       : ['', ''];
     if (!label) return;
@@ -120,13 +122,15 @@ export class RescueHud {
     this.flying.set(el, points);
     const from = this.els.flights.getBoundingClientRect(), to = this.els.score.getBoundingClientRect();
     const x = to.left + to.width / 2 - from.left, y = to.top + to.height / 2 - from.top;
+    // Sections of a fire go out close together: each starts above the last, so all can be read.
+    const lift = -((this.flying.size - 1) % 4) * el.offsetHeight;
     const at = (dx: number, dy: number, scale: number) => `translate(${dx}px, ${dy}px) translate(-50%, -50%) scale(${scale})`;
     const wait = FLIGHT_WAIT / FLIGHT_SECONDS;
     const flight = el.animate(
       [
-        { opacity: 0, transform: at(0, 0, 0.7), offset: 0 },
-        { opacity: 1, transform: at(0, 0, 1.15), offset: wait * 0.4 },
-        { opacity: 1, transform: at(0, 0, 1), offset: wait, easing: 'cubic-bezier(0.5, 0, 0.8, 0.6)' },
+        { opacity: 0, transform: at(0, lift, 0.7), offset: 0 },
+        { opacity: 1, transform: at(0, lift, 1.15), offset: wait * 0.4 },
+        { opacity: 1, transform: at(0, lift, 1), offset: wait, easing: 'cubic-bezier(0.5, 0, 0.8, 0.6)' },
         { opacity: 1, transform: at(x, y, 0.5), offset: 1 },
       ],
       { duration: FLIGHT_SECONDS * 1000, fill: 'forwards' },

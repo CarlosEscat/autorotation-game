@@ -137,7 +137,7 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - If a player passes everything, there is no Next up and nothing is locked.
 
 ### 4.5 Rescue run: results and pause
-- Results, top to bottom: "Time's up" (or "Crashed" in red, with what was hit), the score, the place on the board, rescued and best load; coins earned in this run and the total; the goals met (green, with what they paid) and then those still open (with progress); a bar toward the next helicopter, hidden once all are owned; **Play again** (hero, Enter); **High scores** and **Menu**.
+- Results, top to bottom: "Time's up" (or "Crashed" in red, with what was hit), the score, the place on the board, rescued and best load (and fires put out, in the Heavy); coins earned in this run and the total; the goals met (green, with what they paid) and then those still open (with progress); a bar toward the next helicopter, hidden once all are owned; **Play again** (hero, Enter); **High scores** and **Menu**.
 - The top 10 has its own screen. Opened from the results, its back key returns there, and the initials of the run can be changed on it. A run that makes the board for the first time still asks for initials before the results.
 - Wide but short screens put coins and goals beside the score and keys. Play again is always in view.
 - Presses in the first 0.6 s of the results do nothing: they were meant for the flight.

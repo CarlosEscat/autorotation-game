@@ -128,6 +128,8 @@ export interface RescueResult {
   score: number;
   rescued: number;
   bestLoad: number;
+  /** Whole fires put out; null for a helicopter that cannot fight them. */
+  firesOut: number | null;
   /** What it hit, when a crash ended the run. */
   crashReason: string | null;
   isBest: boolean;
@@ -438,7 +440,7 @@ export class Screens {
     this.tutorial.innerHTML = `<div class="panel wide">${SCREWS}
       <header class="sub-head">${backKey()}<h2 class="screen-title">How to fly</h2></header>
       <h3 class="help-title">Play and Arcade</h3>
-      <p class="help-lead">Let go of everything and the helicopter stops and hovers. In <b>Play</b>, hover low inside a ring to pick someone up, fill your seats, and drop them at the helipad for points and more time. It climbs over hills by itself, but <b>trees, buildings and masts are yours to avoid</b>: hitting one at speed ends the run. Until your first rescue the game steers clear of them for you. In the <b>BO 105</b>, your first ten tricks score too: 25 points for a barrel roll, 50 for a loop. Points and goals earn coins for new helicopters and paint in the <b>Hangar</b>. In <b>Arcade</b> free flight, flying fast into the ground, the lake, a tree or a building is a crash.</p>
+      <p class="help-lead">Let go of everything and the helicopter stops and hovers. In <b>Play</b>, hover low inside a ring to pick someone up, fill your seats, and drop them at the helipad for points and more time. It climbs over hills by itself, but <b>trees, buildings and masts are yours to avoid</b>: hitting one at speed ends the run. Until your first rescue the game steers clear of them for you. In the <b>BO 105</b>, your first ten tricks score too: 25 points for a barrel roll, 50 for a loop. The <b>Heavy</b> also has fires to put out: each section gives 10 points and 3 seconds, and the whole fire 100 points more. Hover low over the lake to refill its tank. Points and goals earn coins for new helicopters and paint in the <b>Hangar</b>. In <b>Arcade</b> free flight, flying fast into the ground, the lake, a tree or a building is a crash.</p>
       <div class="cols">
         <table class="keys"><caption>Keyboard</caption>${rows(ARCADE_KEYS)}</table>
         <div class="touch-help"><b>Touch</b><p>Right thumb: stick to fly and turn.<br/>Left thumb: lever to go up or down.<br/>H₂O drops water (heavy helicopter).<br/>⟲ ⟳ barrel roll and LOOP (BO 105).</p></div>
@@ -717,7 +719,7 @@ export class Screens {
   private resultHead(extra: string) {
     const r = this.result!;
     return `<div class="rr-head"><div class="lvl-num${r.crashReason ? ' crashed' : ''}">${r.crashReason ? 'Crashed' : "Time's up"}</div>${r.crashReason ? `<div class="rr-reason">${esc(r.crashReason)}</div>` : ''}<div class="rr-score">${r.score.toLocaleString('en-US')}</div>${extra}
-      <div class="rr-facts">Rescued ${r.rescued} · Best load ${r.bestLoad}</div></div>`;
+      <div class="rr-facts">Rescued ${r.rescued} · Best load ${r.bestLoad}${r.firesOut === null ? '' : ` · Fires out ${r.firesOut}`}</div></div>`;
   }
 
   private openEntry() {

@@ -49,8 +49,6 @@ export interface FlightConfig {
   freeFlight?: boolean;
   /** A fire burning somewhere on the map, to be put out with dropped water. */
   fire?: FireSpec;
-  /** False leaves the water tank of a firefighting type behind. */
-  tank?: boolean;
   /** Helicopter type to fly; the light trainer by default. */
   aircraft?: AircraftId;
   /** Moonlit night: changes what is seen, never how it flies. */
@@ -136,8 +134,8 @@ export class FlightSession {
   private readonly tank: number;
   /** Water on board, kg (always 0 for a type without a tank). Flights start with a full tank. */
   water: number;
-  /** The fire of this flight, if it has one. */
-  readonly fire: Fire | null;
+  /** The fire its water lands on, if there is one. A Rescue run puts a new one here each time. */
+  fire: Fire | null;
   /** Water is leaving the tank this step. */
   dropping = false;
   /** The snorkel is drawing water from the lake this step. */
@@ -154,7 +152,7 @@ export class FlightSession {
     readonly config: FlightConfig,
   ) {
     this.aircraft = AIRCRAFT_TYPES[config.aircraft ?? 'light'].spec;
-    this.tank = config.tank === false ? 0 : this.aircraft.waterCapacity;
+    this.tank = this.aircraft.waterCapacity;
     this.water = this.tank;
     this.fire = config.fire ? new Fire(config.fire) : null;
     const from = config.windFromDeg * DEG;

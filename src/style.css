@@ -117,11 +117,12 @@ body.arcade :is(.gauge.rpm, .gauge.coll, .hud-center, .hdg, .readout[data-box='v
 .rh-seats { display: flex; justify-content: center; gap: 6px; padding-top: 6px; }
 .rh-seats i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); }
 .rh-seats i.on { background: #ff8a1f; }
-.rh-guides { display: flex; gap: 8px; }
+.rh-guides { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .rh-guide { display: flex; align-items: center; gap: 8px; padding: 4px 14px 4px 10px; border: 1px solid var(--edge); border-radius: 20px; background: var(--box); font: 700 14px var(--font); white-space: nowrap; }
 .rh-guide[data-s='none'] { display: none; }
 .rh-guide[data-s='person'] .rh-arrow { color: #ff9d3f; }
 .rh-guide[data-s='pad'] .rh-arrow { color: var(--green); }
+.rh-guide[data-s='fire'] .rh-arrow { color: #ff5a3c; }
 .rh-arrow { font-size: 22px; line-height: 1; }
 .rh-dist { font-family: var(--mono); }
 .rh-note { max-width: min(86vw, 520px); padding: 8px 14px; border: 1px solid var(--accent); border-radius: 10px; background: rgba(0, 0, 0, 0.55); font-weight: 700; font-size: 16px; text-align: center; }
@@ -608,8 +609,8 @@ body.touch .hint { bottom: calc(24px + var(--safe-b)); max-width: min(38vw, 380p
   .tc-track { height: min(30vh, 220px); }
   .tc-base { width: min(42vw, 170px); height: min(42vw, 170px); }
   .tc-actions { right: calc(16px + var(--safe-r)); top: auto; bottom: calc(min(42vw, 170px) + 46px + var(--safe-b)); flex-direction: row; }
-  /* A run's clock, arrows and notes fill the top of a narrow screen, so speed and height sit below them. */
-  .hud:has(~ .rescue-hud.visible) .hud-right { top: calc(236px + var(--safe-t)); }
+  /* A run's clock, arrows and notes fill the top of a narrow screen, so speed, height and water sit below them. */
+  .hud:has(~ .rescue-hud.visible) :is(.hud-left, .hud-right) { top: calc(236px + var(--safe-t)); }
   body.touch .hud-center { top: auto; bottom: calc(min(30vh, 220px) + 56px + var(--safe-b)); left: calc(56px + var(--safe-l)); transform: none; }
   body.touch .warnings { top: calc(240px + var(--safe-t)); }
   body.touch .hint { bottom: auto; top: calc(280px + var(--safe-t)); max-width: 86vw; }

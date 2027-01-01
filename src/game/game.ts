@@ -19,7 +19,7 @@ import { Mode } from './hints';
 import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
 import { GoalView, Ledger, PROGRESS, Progress, buyAircraft, buyColour, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, selectAircraft, setPaint, settleGoals } from './progress';
 import { RESCUE, RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
-import { DangerWarning, RescuePrompts } from './rescuePrompts';
+import { DangerWarning, FIRE_HINT, RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
 
 /** Behind the menus and while paused the scene barely moves: draw it at 20 fps to spare the battery. */
@@ -57,6 +57,8 @@ interface Saved {
   rescuePromptsSeen: boolean;
   /** The player has been told that crashes count now. */
   rescueDangerSeen: boolean;
+  /** The player has put out fire in Play, so needs no hint about it. */
+  fireHintSeen: boolean;
   /** The high score board of this device, best first, and the initials last used on it. */
   scores: ScoreEntry[];
   initials: string;
@@ -358,7 +360,15 @@ export class Game {
     // The licence counts real flying only.
     this.recorder = null;
     this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), danger: this.saved.rescuePromptsSeen && !this.saved.rescueDangerSeen ? new DangerWarning() : null, bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null, ledger: newLedger() };
+    this.showFire(run, this.session!);
     this.rescueHud.setVisible(true);
+  }
+
+  /** The run decides where it burns; the flight drops water on it. */
+  private showFire(run: RescueRun, session: FlightSession) {
+    if (session.fire === run.fire) return;
+    session.fire = run.fire;
+    this.renderer.setFire(run.fire);
   }
 
   /** Keeps what the run has earned, so leaving early or losing the tab costs nothing; returns the goals just met. */
@@ -650,7 +660,8 @@ export class Game {
     if (this.lastTrick && !session.trick && !session.crashed) run.trickDone(this.lastTrick);
     this.lastTrick = session.trick;
     if (session.crashed) run.crash(session.crashReason ?? 'Crashed');
-    run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb || session.trick), dt);
+    run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb || c.dropWater || session.trick), dt);
+    this.showFire(run, session);
   }
 
   /** Takes the bumps out of the event queue, so each is felt and counted once. */
@@ -687,6 +698,11 @@ export class Game {
         this.audio.dropoff(e.people);
         earned = true;
       }
+      else if (e.type === 'fire') {
+        if (e.out) this.audio.dropoff(3);
+        else this.audio.pickup();
+        earned = true;
+      }
       else if (e.type === 'tick') this.audio.tick();
       else if (e.type === 'over') over = true;
     }
@@ -696,13 +712,14 @@ export class Game {
         this.audio.pickup();
       }
     const prompt = r.prompts && this.saved.settings.hints ? r.prompts.update(session.state, run, this.input.mode) : null;
+    const fireHint = run.fire && !this.saved.fireHintSeen && this.saved.settings.hints ? FIRE_HINT[this.input.mode] : null;
     const danger = r.danger?.update(run.started, dt) ?? null;
     if (r.danger?.done) {
       r.danger = null;
       this.saved.rescueDangerSeen = true;
       save(this.saved);
     }
-    this.rescueHud.update(run, session.state, danger ?? prompt);
+    this.rescueHud.update(run, session.state, danger ?? prompt ?? fireHint, session.waterLevel === 0);
     this.renderer.setRescue(run.waiting, run.aboard > 0, run.hold);
     if (!over) return;
     if (run.ended !== 'crash') return this.finishRescue(r);
@@ -729,7 +746,7 @@ export class Game {
     const { scores, initials, pilot, play } = this.saved;
     const next = nextAircraft(play);
     this.screens.showRescueResult(
-      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, crashReason: run.crashReason, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name),
+      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, firesOut: run.fire ? run.firesOut : null, crashReason: run.crashReason, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name),
         coins: ledger.coins, total: play.coins, goals: [...ledger.finished, ...goalViews(play, run.report()).filter((g) => !g.done)],
         next: next && { name: AIRCRAFT_TYPES[next].name, price: PROGRESS.prices[next] }, affordable: canAffordNew(play) },
       ask && scores.some((e) => e.id === id),

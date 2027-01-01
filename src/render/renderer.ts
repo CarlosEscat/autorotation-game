@@ -270,7 +270,10 @@ export class GameRenderer {
 
   /** Shows the fire of the current flight (null clears it). */
   setFire(fire: Fire | null) {
-    if (this.fireFx) this.scene.remove(this.fireFx.group);
+    if (this.fireFx) {
+      this.scene.remove(this.fireFx.group);
+      this.fireFx.dispose();
+    }
     this.fireFx = fire ? new FireFx(fire, this.world) : null;
     if (this.fireFx) this.scene.add(this.fireFx.group);
   }

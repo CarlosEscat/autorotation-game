@@ -21,7 +21,7 @@ export interface HangarHandlers {
 /** What each helicopter is for in a Rescue run. */
 const PURPOSE: Record<AircraftId, string> = {
   light: 'A bit of everything',
-  heavy: 'Brings back big loads, slow to turn and stop',
+  heavy: 'Big loads, and fires to put out. Slow to turn and stop',
   fast: 'The fastest by far, and the easiest to crash',
   stunt: 'Nimble, and scores points for tricks',
 };

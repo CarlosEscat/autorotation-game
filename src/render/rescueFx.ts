@@ -26,7 +26,7 @@ function coloured(geo: THREE.BufferGeometry, color: number): THREE.BufferGeometr
 }
 
 /** A soft round puff, so smoke seen from close up is not made of squares. */
-function puffTexture(): THREE.DataTexture {
+export function puffTexture(): THREE.DataTexture {
   const n = 32, data = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {

@@ -33,6 +33,8 @@ One press on **Play** starts a run: 90 seconds on the clock, which begins at you
 
 **Crashing ends the run.** The helicopter climbs over hills by itself, but trees, buildings and masts are yours to avoid: brushing one costs a few seconds, hitting one at speed is a crash. What you have delivered still counts. Until you have rescued your first person the game steers clear of everything for you; the first run after that warns you that crashes count.
 
+**Fires.** In the Heavy a fire of six sections also burns somewhere on the map. Fly low over it and hold **Space** (or **H₂O**) to drop water: each section put out gives 10 points and 3 seconds, and the whole fire 100 points more. A section that is only cooled flares up again. Hover low over the lake to refill the tank. Once a fire is out, the next one starts elsewhere.
+
 **Coins and goals.** Every ten points earn a coin, and three goals at a time ("Deliver 1 full load", "Score 1,500 in one run") pay 50 to 200 coins each. A finished goal gives way to the next, harder one before the following run.
 
 **The hangar** (from the menu or the results) is where coins are spent. Helicopters you have not bought are shown in grey and cannot be painted until you buy them. The Trainer is free; the others differ in what they are good at:
@@ -40,7 +42,7 @@ One press on **Play** starts a run: 90 seconds on the clock, which begins at you
 | Helicopter | Coins | Seats | For |
 | --- | --- | --- | --- |
 | Trainer | free | 3 | A bit of everything |
-| Heavy | 1,000 | 5 | Big loads, slow to turn and stop |
+| Heavy | 1,000 | 5 | Big loads, and fires to put out; slow to turn and stop |
 | BO 105 | 2,000 | 3 | Nimble; a barrel roll scores 25 points and a loop 50, plus 5 coins each, for the first ten in a run |
 | Arrow | 3,500 | 3 | Speed |
 
@@ -60,7 +62,7 @@ Let go of everything and the helicopter stops and hovers.
 | **← / →** | Turn left / right |
 | **W / S** | Go up / down |
 | **A / D** | Turn on the spot (optional) |
-| **Space** | Drop water (Heavy, in Free flight only) |
+| **Space** | Drop water (Heavy) |
 | **Q / E** | Barrel roll left / right (BO 105) |
 | **F** | Loop (BO 105) |
 

@@ -35,6 +35,12 @@ export class RescuePrompts {
   }
 }
 
+/** Shown in the Heavy until the player has put out a section of fire. */
+export const FIRE_HINT: Record<Mode, string> = {
+  keyboard: 'Fires score too: fly low over one and hold Space.',
+  touch: 'Fires score too: fly low over one and hold H₂O.',
+};
+
 export const DANGER_TEXT = 'Careful now: hitting a tree or a building at speed ends the run.';
 const DANGER_SECONDS = 6;
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Fire } from '../game/fire';
 import { World } from '../world/world';
+import { puffTexture } from './rescueFx';
 
 const SMOKE = 420;
 const SMOKE_LIFE = 11; // s
@@ -56,7 +57,13 @@ export class FireFx {
     this.group.add(scorch, this.outer, this.inner);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
-    this.smoke = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x3b3733, size: 11, sizeAttenuation: true, transparent: true, opacity: 0.32, depthWrite: false }));
+    const smoke = new THREE.PointsMaterial({ color: 0x3b3733, map: puffTexture(), size: 15, sizeAttenuation: true, transparent: true, opacity: 0.5, depthWrite: false });
+    // Smoke near the camera thins out to nothing, so a pilot over the fire still sees it.
+    smoke.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying float vFar;\nvoid main() {').replace('#include <project_vertex>', '#include <project_vertex>\n\tvFar = smoothstep(25.0, 110.0, -mvPosition.z);');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vFar;\nvoid main() {').replace('#include <map_particle_fragment>', '#include <map_particle_fragment>\n\tdiffuseColor.a *= vFar;');
+    };
+    this.smoke = new THREE.Points(geo, smoke);
     this.smoke.frustumCulled = false;
     this.group.add(this.smoke);
   }
@@ -79,6 +86,17 @@ export class FireFx {
     }
     this.outer.instanceMatrix.needsUpdate = this.inner.instanceMatrix.needsUpdate = true;
     return burning;
+  }
+
+  /** Frees what it holds on the graphics card. Each fire of a run is a new one. */
+  dispose() {
+    for (const m of this.group.children as (THREE.InstancedMesh | THREE.Points)[]) {
+      m.geometry.dispose();
+      const material = m.material as THREE.MeshBasicMaterial | THREE.PointsMaterial;
+      material.map?.dispose();
+      material.dispose();
+      if (m instanceof THREE.InstancedMesh) m.dispose();
+    }
   }
 
   update(dt: number) {
