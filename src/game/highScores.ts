@@ -37,18 +37,23 @@ const cleanInitials = (v: unknown) => (typeof v === 'string' && /^[A-Z]{3}$/.tes
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
 
 /** The board part of a save: anything from storage in, valid rows out. `oldBest` starts a board that never existed. */
-export function normalizeScores(raw: { scores?: unknown; initials?: unknown }, oldBest: number): { scores: ScoreEntry[]; initials: string } {
+export function normalizeScores(raw: { scores?: unknown; ufoScores?: unknown; initials?: unknown }, oldBest: number): { scores: ScoreEntry[]; ufoScores: ScoreEntry[]; initials: string } {
   const initials = cleanInitials(raw.initials);
+  const ufoScores = validRows(raw.ufoScores);
   if (!Array.isArray(raw.scores)) {
-    return { initials, scores: recordScore([], { id: 'before-the-board', initials: '', score: oldBest, rescued: null, bestLoad: null, at: 0, aircraft: null }) };
+    return { initials, ufoScores, scores: recordScore([], { id: 'before-the-board', initials: '', score: oldBest, rescued: null, bestLoad: null, at: 0, aircraft: null }) };
   }
+  return { initials, ufoScores, scores: validRows(raw.scores) };
+}
+
+function validRows(raw: unknown): ScoreEntry[] {
   let scores: ScoreEntry[] = [];
-  for (const r of raw.scores as (Record<string, unknown> | null)[]) {
+  for (const r of (Array.isArray(raw) ? raw : []) as (Record<string, unknown> | null)[]) {
     const score = count(r?.score);
     if (!r || !score || typeof r.id !== 'string') continue;
     scores = recordScore(scores, { id: r.id, initials: cleanInitials(r.initials), score, rescued: count(r.rescued), bestLoad: count(r.bestLoad), at: count(r.at) ?? 0, aircraft: AIRCRAFT_IDS.find((id) => id === r.aircraft) ?? null });
   }
-  return { initials, scores };
+  return scores;
 }
 
 /** What the entry starts on: the last initials used, else the first letters of the callsign or name. */

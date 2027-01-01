@@ -6,9 +6,10 @@ import { attachKeyboard } from '../input/keyboard';
 import { TouchControls, attachLook } from '../input/touch';
 import { CameraMode, GameRenderer } from '../render/renderer';
 import { parkedPose, showroomSpot } from '../render/showroom';
-import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, RPM } from '../sim/aircraft';
+import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, RPM, UFO, hangarIds } from '../sim/aircraft';
+import { ARCADE_TUNING } from '../sim/arcadeModel';
 import { TrickKind } from '../sim/tricks';
-import { DEFAULT_SETTINGS, Screens, Settings, configFromSettings, fromAirport, normalizeSettings } from '../ui/screens';
+import { Boards, DEFAULT_SETTINGS, Screens, Settings, configFromSettings, fromAirport, normalizeSettings } from '../ui/screens';
 import { World, createWorld } from '../world/world';
 import { FixedStepper } from './fixedStep';
 import { computeGuidance, nextTargetAhead } from './guidance';
@@ -17,8 +18,12 @@ import { LogRecorder, sampleOf } from './logbook';
 import { Pilot, acknowledge, newPilot, normalizePilot, pendingPromotion, updateRank } from './pilot';
 import { Mode } from './hints';
 import { ScoreEntry, newScoreId, normalizeScores, pointsShort, recordScore, renameScore, suggestInitials } from './highScores';
-import { GoalView, Ledger, PROGRESS, Progress, buyAircraft, buyColour, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, selectAircraft, setPaint, settleGoals } from './progress';
+import { GoalView, Ledger, Progress, buyAircraft, buyBeacon, buyColour, canAffordNew, goalViews, newLedger, newProgress, nextToBuy, normalizeProgress, payRun, selectAircraft, setPaint, settleGoals, visitorState, winUfo } from './progress';
 import { RESCUE, RescueRun, bankRescue, normalizeRescue, rescueConfig } from './rescue';
+import { neutralControls } from '../sim/state';
+import { FAREWELL } from './farewell';
+import { VISITOR, VisitorMission, signal, visitorConfig } from './visitor';
+import { VisitorHud } from '../hud/visitorHud';
 import { DangerWarning, FIRE_HINT, RescuePrompts } from './rescuePrompts';
 import { FlightConfig, FlightSession } from './session';
 
@@ -61,6 +66,8 @@ interface Saved {
   fireHintSeen: boolean;
   /** The high score board of this device, best first, and the initials last used on it. */
   scores: ScoreEntry[];
+  /** Runs flown in the UFO, which would crowd everyone else off the board. */
+  ufoScores: ScoreEntry[];
   initials: string;
   /** Coins, goals, helicopters and paint for Play. */
   play: Progress;
@@ -80,6 +87,15 @@ interface ActiveRescue {
   danger: DangerWarning | null;
   /** What the run has been paid so far. */
   ledger: Ledger;
+}
+
+/** A try at the final mission. It pays nothing and is not logged. */
+interface ActiveVisitor {
+  mission: VisitorMission;
+  /** Seconds to the next beep of the signal. */
+  beepIn: number;
+  /** Seconds its end is still watched; null while it is under way. */
+  endIn: number | null;
 }
 
 interface ActiveLevel {
@@ -108,6 +124,7 @@ function load(): Saved {
     pilot: newPilot(),
     ...normalizeRescue({}),
     scores: [],
+    ufoScores: [],
     initials: '',
     play: newProgress(),
   };
@@ -118,6 +135,7 @@ function load(): Saved {
     // Older saves predate newer settings or offered other choices (70 kt, 8 kt wind): snap them onto today's.
     // The layout comes from the save alone: one without it predates the migration.
     const saved = { ...fallback, ...parsed, settings: normalizeSettings(parsed.settings), trainingLayout: parsed.trainingLayout, pilot: normalizePilot(parsed.pilot), ...normalizeRescue(parsed), ...normalizeScores(parsed, normalizeRescue(parsed).rescueBest), play: normalizeProgress(parsed.play) };
+    if (!hangarIds(saved.play.owned).includes(saved.settings.aircraft)) saved.settings.aircraft = 'light';
     settleGoals(saved.play);
     updateRank(saved.pilot, saved.training);
     return migrateTraining(saved);
@@ -161,6 +179,7 @@ export class Game {
   private renderer: GameRenderer;
   private hud: Hud;
   private rescueHud: RescueHud;
+  private visitorHud: VisitorHud;
   private touch: TouchControls;
   private screens: Screens;
   private audio = new AudioEngine();
@@ -171,6 +190,7 @@ export class Game {
   private targetIndex: number | null = 0;
   private level: ActiveLevel | null = null;
   private rescue: ActiveRescue | null = null;
+  private visitor: ActiveVisitor | null = null;
   /** Flying around: no engine failure, no score. */
   private free = false;
   /** Level whose briefing is on screen, so Enter can start it. */
@@ -200,6 +220,7 @@ export class Game {
     this.renderer.onBlast = (size, water) => this.audio.explosion(size, water);
     this.hud = new Hud(root);
     this.rescueHud = new RescueHud(root);
+    this.visitorHud = new VisitorHud(root);
     this.touch = new TouchControls(root, this.input);
     this.screens = new Screens(root, this.saved.settings, {
       onPlay: () => this.startRescue(),
@@ -225,17 +246,18 @@ export class Game {
         this.screens.setPilot(this.saved.pilot, this.saved.training);
         this.screens.showLicence(this.saved.pilot, this.saved.training);
       },
-      onScores: () => this.screens.showScores(this.saved.scores),
+      onScores: () => this.screens.showScores(this.boards()),
       onOpenHangar: () => {
         if (this.tooSoon()) return;
         // From the results, the run is closed first.
+        const from = this.visitor ? 'ufo' : undefined; // back to the place the mission starts from
         if (this.state !== 'menu') this.toMenu();
-        this.screens.showHangar();
+        this.screens.showHangar(from);
       },
       hangar: {
         onLook: (id) => {
           this.enterHangar(id);
-          if (!this.saved.play.owned.includes(id)) this.renderer.greyOut(id);
+          if (id !== 'ufo' && !this.saved.play.owned.includes(id)) this.renderer.greyOut(id);
         },
         onBuy: (id) => {
           if (!buyAircraft(this.saved.play, id)) return false;
@@ -246,6 +268,15 @@ export class Game {
           this.audio.fanfare();
           return true;
         },
+        onBuyBeacon: () => {
+          if (!buyBeacon(this.saved.play)) return false;
+          save(this.saved);
+          this.enterHangar('ufo'); // its lamps come on
+          this.audio.start();
+          this.audio.fanfare();
+          return true;
+        },
+        onMission: () => this.startVisitor(),
         onTryPaint: (id, c) => {
           this.renderer.setPaint(id, c);
           this.undrawn = IDLE_FRAME;
@@ -305,7 +336,7 @@ export class Game {
   private bindActions() {
     const i = this.input;
     i.on('cycleTarget', () => {
-      if (this.state !== 'flying' || this.rescue) return;
+      if (this.state !== 'flying' || this.rescue || this.visitor) return;
       const next = nextTargetAhead(this.session!.state, this.world.areas, this.targetIndex);
       if (next === null) return this.hud.flash('NO OTHER FIELD AHEAD', 'info', 1.2);
       this.targetIndex = next;
@@ -314,6 +345,8 @@ export class Game {
     i.on('camera', () => {
       // A wreck has no cockpit to look out of.
       if (this.session?.crashed) return;
+      // Nor has the UFO one for a human.
+      if (this.session?.aircraft === UFO) return;
       if (this.state === 'flying' || this.state === 'results') this.renderer.setMode(this.renderer.mode === 'cockpit' ? 'chase' : 'cockpit');
     });
     i.on('pause', () => (this.state === 'flying' ? this.pause() : this.state === 'paused' ? this.resume() : undefined));
@@ -334,10 +367,10 @@ export class Game {
     i.on('mute', () => this.toggleMute());
     for (const kind of ['rollLeft', 'rollRight', 'loop'] as const) {
       i.on(kind, () => {
-        if (this.state !== 'flying') return;
+        if (this.state !== 'flying' || this.visitor?.mission.over) return;
         const session = this.session!;
         // In Play a loop that is bound to end in the ground is refused; elsewhere that is the player's to find out.
-        if (this.rescue && kind === 'loop' && session.canTrick && session.state.agl < RESCUE.loopHeight) return this.hud.flash('CLIMB FIRST', 'info', 1.6);
+        if ((this.rescue || this.visitor) && kind === 'loop' && session.canTrick && session.state.agl < RESCUE.loopHeight) return this.hud.flash('CLIMB FIRST', 'info', 1.6);
         if (session.startTrick(kind)) this.hud.flash(kind === 'loop' ? 'LOOP' : 'BARREL ROLL', 'info', 1.2);
       });
     }
@@ -367,9 +400,100 @@ export class Game {
     this.launch(rescueConfig(run, !this.saved.rescuePromptsSeen), null);
     // The licence counts real flying only.
     this.recorder = null;
-    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), danger: this.saved.rescuePromptsSeen && !this.saved.rescueDangerSeen ? new DangerWarning() : null, bestBefore: this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null, ledger: newLedger() };
+    this.rescue = { run, prompts: this.saved.rescuePromptsSeen ? null : new RescuePrompts(), danger: this.saved.rescuePromptsSeen && !this.saved.rescueDangerSeen ? new DangerWarning() : null, bestBefore: run.aircraft === 'ufo' ? (this.saved.ufoScores[0]?.score ?? 0) : this.saved.rescueBest, id: newScoreId(), at: Date.now(), crashWait: null, ledger: newLedger() };
     this.showFire(run, this.session!);
     this.rescueHud.setVisible(true);
+  }
+
+  /** One try at the final mission, in the helicopter chosen for Play. */
+  private startVisitor() {
+    if (visitorState(this.saved.play) !== 'ready') return;
+    this.level = null;
+    this.free = false;
+    const mission = new VisitorMission(Date.now() >>> 0, this.saved.play.aircraft);
+    this.launch(visitorConfig(mission), null);
+    this.recorder = null;
+    this.visitor = { mission, beepIn: 0, endIn: null };
+    this.renderer.setVisitor(mission);
+    this.visitorHud.setVisible(true);
+  }
+
+  private endVisitor() {
+    if (!this.visitor) return;
+    this.visitor = null;
+    this.audio.visitor = null;
+    this.renderer.setVisitor(null);
+    this.visitorHud.setVisible(false);
+  }
+
+  private stepVisitor({ mission }: ActiveVisitor, session: FlightSession, dt: number) {
+    if (session.events.some((e) => e.type === 'bump')) {
+      mission.bump();
+      this.bumped(session);
+    }
+    if (session.crashed) mission.crash(session.crashReason ?? 'Crashed');
+    mission.step(session.state, this.anyInput(session), dt);
+  }
+
+  private updateVisitor(v: ActiveVisitor, session: FlightSession, dt: number) {
+    const { mission } = v;
+    if (v.endIn !== null) {
+      v.endIn -= dt;
+      const won = mission.phase === 'won';
+      if (won) this.showFarewell(v.endIn);
+      if (v.endIn > 0) return;
+      this.audio.visitor = null;
+      this.state = 'results';
+      this.resultsAt = performance.now();
+      if (won) this.screens.showFinal(this.saved.play.totals.rescued, this.saved.rescueBest);
+      else this.screens.showVisitorResult(mission.crashReason);
+      return;
+    }
+    for (const e of mission.events.splice(0)) {
+      if (e.type === 'found') this.audio.pickup();
+      else if (e.type === 'pilot') {
+        this.visitorHud.pop('PILOT ABOARD', 'good');
+        this.audio.dropoff(1);
+      } else if (e.type === 'cell') {
+        this.visitorHud.pop(`CELL ${mission.aboard} OF ${VISITOR.cells}`, 'good');
+        this.audio.dropoff(mission.aboard);
+      } else if (e.type === 'bump') this.visitorHud.pop(`−${VISITOR.bumpSeconds} s`, 'bad');
+      else if (e.type === 'tick') this.audio.tick();
+      else {
+        if (e.type === 'won') {
+          // Kept at once, so nothing that happens next can lose it.
+          winUfo(this.saved.play);
+          save(this.saved);
+          this.screens.setProgress(this.saved.play);
+          this.audio.fanfare();
+        } else if (!mission.crashReason) this.audio.timeUp();
+        v.endIn = e.type === 'won' ? FAREWELL.seconds : mission.crashReason ? RESCUE.crashSeconds : 0;
+        if (e.type === 'won') this.hud.setVisible(false);
+        this.touch.setVisible(false);
+        this.visitorHud.setVisible(false);
+        return;
+      }
+    }
+    // The signal is heard only while it is the thing to follow.
+    if (mission.phase === 'search' && (v.beepIn -= dt) <= 0) {
+      const strength = signal(session.state, mission.wreck);
+      this.audio.beep(strength);
+      v.beepIn = 1.2 - strength;
+    }
+    this.visitorHud.update(mission, session.state, this.input.mode);
+  }
+
+  /** The UFO leaves; `left` is how many seconds of its farewell are still to come. */
+  private showFarewell(left: number) {
+    const t = Math.min(FAREWELL.seconds, FAREWELL.seconds - left), away = Math.max(0, (t - FAREWELL.leaveAt) / (FAREWELL.seconds - FAREWELL.leaveAt));
+    this.renderer.farewell = t;
+    this.audio.visitor = { pitch: Math.min(0.5, t / 8) + away * 1.5, volume: Math.min(1, t / 2) * (1 - away) };
+  }
+
+  /** The player is doing something, which starts the clock. */
+  private anyInput(session: FlightSession) {
+    const c = this.input.controls;
+    return !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb || c.dropWater || session.trick);
   }
 
   /** The run decides where it burns; the flight drops water on it. */
@@ -385,7 +509,8 @@ export class Game {
     const { run, id, at, ledger } = this.rescue;
     const met = payRun(this.saved.play, ledger, run.report());
     bankRescue(this.saved, run);
-    this.saved.scores = recordScore(this.saved.scores, { id, initials: this.saved.initials, score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, at, aircraft: run.aircraft });
+    const board = this.boardOf(run);
+    this.saved[board] = recordScore(this.saved[board], { id, initials: this.saved.initials, score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, at, aircraft: run.aircraft });
     save(this.saved);
     return met;
   }
@@ -394,9 +519,20 @@ export class Game {
   private setInitials(initials: string) {
     if (!this.rescue) return;
     this.saved.initials = initials;
-    this.saved.scores = renameScore(this.saved.scores, this.rescue.id, initials);
+    const board = this.boardOf(this.rescue.run);
+    this.saved[board] = renameScore(this.saved[board], this.rescue.id, initials);
     save(this.saved);
     this.showRescueResult(this.rescue, false);
+  }
+
+  /** The list a run's score goes on. */
+  private boardOf(run: RescueRun): 'scores' | 'ufoScores' {
+    return run.aircraft === 'ufo' ? 'ufoScores' : 'scores';
+  }
+
+  /** Both boards; the UFO's stays a secret until it is won. */
+  private boards(): Boards {
+    return { scores: this.saved.scores, ufo: this.saved.play.owned.includes('ufo') ? this.saved.ufoScores : null };
   }
 
   private endRescue() {
@@ -411,9 +547,16 @@ export class Game {
     for (const id of AIRCRAFT_IDS) this.renderer.setPaint(id, own ? null : (this.saved.play.paint[id] ?? null));
   }
 
+  /** The UFO is only a black shape until it is won. */
+  private hideUfo() {
+    const state = visitorState(this.saved.play);
+    this.renderer.setUfoShape(state === 'won' ? null : state === 'ready' ? 'lit' : 'dark');
+  }
+
   /** Parks a helicopter outside the hangar, in daylight and with its rotor still, for either hangar. */
   private enterHangar(id: AircraftId) {
     this.paintAll();
+    this.hideUfo();
     if (!this.beforeHangar) {
       this.beforeHangar = { session: this.session!, mode: this.renderer.mode };
       this.renderer.showroomAngle = HANGAR_ANGLE;
@@ -465,6 +608,7 @@ export class Game {
 
   private restart() {
     if (this.rescue) this.startRescue();
+    else if (this.visitor) this.visitor.mission.phase === 'won' ? this.startRescue() : this.startVisitor();
     else if (this.level) this.startLevel(this.level.index);
     else this.startFreeFlight(this.saved.settings);
   }
@@ -477,9 +621,11 @@ export class Game {
   private launch(cfg: FlightConfig, targetIndex: number | null) {
     this.leaveHangar();
     this.paintAll();
+    this.hideUfo();
     this.audio.start();
     this.commitLog();
     this.endRescue();
+    this.endVisitor();
     this.session = new FlightSession(this.world, cfg);
     this.recorder = new LogRecorder(this.saved.pilot.logbook);
     this.input.reset(this.session.state.collective);
@@ -535,7 +681,7 @@ export class Game {
   }
 
   private pause() {
-    if (this.rescue?.run.over) return;
+    if (this.rescue?.run.over || this.visitor?.mission.over) return;
     this.bankRescue();
     this.commitLog();
     this.state = 'paused';
@@ -567,6 +713,7 @@ export class Game {
     this.paintAll();
     this.commitLog();
     this.endRescue();
+    this.endVisitor();
     this.recorder = null;
     this.state = 'menu';
     this.level = null;
@@ -590,11 +737,13 @@ export class Game {
     if (this.state === 'flying') {
       for (let n = this.stepper.advance(dt); n > 0; n--) {
         this.input.update(this.stepper.dt);
-        session.step(this.input.controls, this.stepper.dt);
+        // Nobody flies during the farewell: the helicopter hovers and watches.
+        session.step(this.visitor?.mission.phase === 'won' ? neutralControls() : this.input.controls, this.stepper.dt);
         this.recorder?.step(sampleOf(session), this.stepper.dt);
         // The lever stops where the engine runs out of power, so lowering it answers at once.
         if (session.state.engineRunning && !session.arcade) this.input.controls.collective = Math.min(this.input.controls.collective, session.state.collective);
         if (this.rescue) this.stepRescue(this.rescue.run, session, this.stepper.dt);
+        if (this.visitor) this.stepVisitor(this.visitor, session, this.stepper.dt);
         const l = this.level;
         if (l && l.endIn === null) {
           l.status = l.objective.update(this.levelContext(), this.stepper.dt);
@@ -604,6 +753,7 @@ export class Game {
       }
       this.handleEvents(session);
       if (this.rescue) this.updateRescue(this.rescue, session, dt);
+      if (this.visitor) this.updateVisitor(this.visitor, session, dt);
       if (this.level) this.updateLevel(this.level, dt);
       this.touch.sync(this.input.controls.collective);
     } else if (this.beforeHangar) {
@@ -644,7 +794,7 @@ export class Game {
         dt,
       );
       // The rotor falls silent with the wreck.
-      this.audio.update(session.crashed ? 0 : s.rpmPct, engineOut && s.rpmPct < RPM.lowWarn && session.phase === 'autorotation', now / 1000, s.aircraft.soundPitch);
+      this.audio.update(session.crashed ? 0 : s.rpmPct, engineOut && s.rpmPct < RPM.lowWarn && session.phase === 'autorotation', now / 1000, s.aircraft.soundPitch, s.aircraft.bladeCount ? null : Math.min(1, s.groundSpeed / ARCADE_TUNING.ufo.top));
     }
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -660,7 +810,6 @@ export class Game {
   }
 
   private stepRescue(run: RescueRun, session: FlightSession, dt: number) {
-    const c = this.input.controls;
     if (session.events.some((e) => e.type === 'bump')) {
       run.bump();
       this.bumped(session);
@@ -668,7 +817,7 @@ export class Game {
     if (this.lastTrick && !session.trick && !session.crashed) run.trickDone(this.lastTrick);
     this.lastTrick = session.trick;
     if (session.crashed) run.crash(session.crashReason ?? 'Crashed');
-    run.step(session.state, !!(c.cyclicPitch || c.cyclicRoll || c.pedal || c.climb || c.dropWater || session.trick), dt);
+    run.step(session.state, this.anyInput(session), dt);
     this.showFire(run, session);
   }
 
@@ -681,8 +830,14 @@ export class Game {
 
   /** Ends the wait after a crash; returns whether there was one. */
   private skipCrash(): boolean {
-    if (this.state !== 'flying' || this.rescue?.crashWait == null) return false;
-    this.rescue.crashWait = 0;
+    if (this.state !== 'flying') return false;
+    if (this.visitor && this.visitor.endIn !== null) {
+      // The last press of the flight must not cut the farewell short.
+      if (this.visitor.mission.phase === 'won' && FAREWELL.seconds - this.visitor.endIn < FAREWELL.noSkip) return true;
+      this.visitor.endIn = 0;
+    }
+    else if (this.rescue && this.rescue.crashWait !== null) this.rescue.crashWait = 0;
+    else return false;
     return true;
   }
 
@@ -751,12 +906,11 @@ export class Game {
 
   private showRescueResult({ run, bestBefore, id, ledger }: ActiveRescue, ask: boolean) {
     const isBest = run.score > bestBefore;
-    const { scores, initials, pilot, play } = this.saved;
-    const next = nextAircraft(play);
+    const { initials, pilot, play } = this.saved, scores = this.saved[this.boardOf(run)];
     this.screens.showRescueResult(
-      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, firesOut: run.fire ? run.firesOut : null, crashReason: run.crashReason, isBest, id, scores, short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name),
+      { score: run.score, rescued: run.rescued, bestLoad: run.bestLoad, firesOut: run.fire ? run.firesOut : null, crashReason: run.crashReason, isBest, id, scores, boards: this.boards(), ufo: run.aircraft === 'ufo', short: pointsShort(scores, run.score), initials: suggestInitials(initials, pilot.callsign, pilot.name),
         coins: ledger.coins, total: play.coins, goals: [...ledger.finished, ...goalViews(play, run.report()).filter((g) => !g.done)],
-        next: next && { name: AIRCRAFT_TYPES[next].name, price: PROGRESS.prices[next] }, affordable: canAffordNew(play) },
+        next: nextToBuy(play), affordable: canAffordNew(play) },
       ask && scores.some((e) => e.id === id),
     );
   }
@@ -779,7 +933,7 @@ export class Game {
           break;
         case 'touchdown':
           // Setting down is nothing special in a Rescue run.
-          if (this.rescue) break;
+          if (this.rescue || this.visitor) break;
           this.hud.flash('TOUCHDOWN', 'info', 1.6);
           this.audio.impact(Math.min(1, (session.touchdown?.verticalSpeed ?? 0) / 6));
           break;

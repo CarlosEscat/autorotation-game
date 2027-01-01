@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIRCRAFT, AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, AircraftSpec } from '../sim/aircraft';
+import { AIRCRAFT, AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, AircraftSpec, UFO } from '../sim/aircraft';
 import { ControlInputs, HelicopterState } from '../sim/state';
 import { wrapAngle } from '../sim/vec';
 import { LandingArea, World } from '../world/world';
@@ -11,12 +11,16 @@ import { bodyMaterial, clearGrey, greyOut, paintBody } from './bodyPaint';
 import { CrashFx, CrashImpact } from './crashFx';
 import { LANDING_LIGHT_POWER } from './heliLights';
 import { RescueFx } from './rescueFx';
-import { Person, RescueRun } from '../game/rescue';
+import { Shape, pulse, silhouette } from './silhouette';
+import { VisitorFx } from './visitorFx';
+import { FAREWELL } from '../game/farewell';
+import { VISITOR, VisitorMission } from '../game/visitor';
+import { HELIPAD, Person, RESCUE, RescueRun } from '../game/rescue';
 import { Fire } from '../game/fire';
 import { Gate, Pad, gateY } from '../game/levels';
 import { StatsOverlay } from './statsOverlay';
 import { horizonColour, installHeightFog } from './atmosphere';
-import { MOON_DIR, NIGHT, buildNightSky, buildWorldLights } from './night';
+import { MOON_DIR, NIGHT, buildNightSky, buildWorldLights, mistOnLights } from './night';
 import { LIGHT, nightLights } from '../world/nightLights';
 import { buildAreaMarkers, buildClouds, buildGate, buildPad, buildObstacles, buildRunways, buildSky, buildTargetBeacon } from './worldMesh';
 import { buildDistantMountains, buildTerrain, buildWater, groundColourAt } from './terrainMesh';
@@ -28,6 +32,8 @@ export type CameraMode = 'cockpit' | 'chase' | 'showroom';
 
 const HAZE = 0xe6dcc6;
 const FOG_NEAR = 1500, FOG_FAR = 4600;
+/** Where the mist of the final mission starts to hide things, m from the eye. */
+const MIST_NEAR = 15;
 /** How long and how far the camera shakes after a bump, s and m. */
 const SHAKE = 0.3, SHAKE_SIZE = 0.7;
 const DAY = { hemiSky: 0xbcd4f0, hemiGround: 0x4f5a3c, hemi: 1.0, sun: 0xffdcb0, sunPower: 2.4, cloud: 0xffffff, beacon: 0xffe14d, blobShadow: 0.3, environment: 0.9 };
@@ -35,6 +41,9 @@ const DAY = { hemiSky: 0xbcd4f0, hemiGround: 0x4f5a3c, hemi: 1.0, sun: 0xffdcb0,
 const TONE_EXPOSURE = 1.0;
 const SUN_DIR = new THREE.Vector3(-0.6, 0.45, 0.4).normalize();
 const ENDS = [-1, 1] as const;
+const FAREWELL_VIEW = 32; // m from the helicopter and the UFO to the camera that sees it off
+const SPINNER_RATE = 1.4; // rad/s of the UFO's rim lights
+const DOWN = new THREE.Vector3(0, -1, 0);
 const SWEEP_RATE = 12; // rad/s of the cockpit rotor sweep at 100 % NR
 
 /**
@@ -71,6 +80,7 @@ export class GameRenderer {
   readonly camera: THREE.PerspectiveCamera;
   /** One model per helicopter type, built on first use; `heli` is the one on screen. */
   private models = new Map<AircraftSpec, HelicopterModel>();
+  private ufoShape: Shape | null = null;
   private heli: HelicopterModel;
   private heliSpec: AircraftSpec = AIRCRAFT;
   private beacon: THREE.Group;
@@ -82,6 +92,7 @@ export class GameRenderer {
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private clouds: THREE.MeshBasicMaterial;
+  private mist = 0;
   private nightSky: THREE.Mesh | null = null;
   private worldLights: ReturnType<typeof buildWorldLights> | null = null;
   private towerLight: THREE.Object3D | undefined;
@@ -107,7 +118,16 @@ export class GameRenderer {
   private fireFx: FireFx | null = null;
   /** Built on the first Rescue run. */
   private rescueFx: RescueFx | null = null;
+  /** Only while the final mission is flown. */
+  private visitorFx: VisitorFx | null = null;
+  /** Seconds into the farewell that ends the mission, seen by a camera of its own; null before it. */
+  farewell: number | null = null;
+  private farewellLook = new THREE.Vector3();
+  private farewellView: { from: THREE.Vector3; at: THREE.Vector3 } | null = null;
   private crashFx = new CrashFx();
+  /** Who or what a tractor beam is working on; null when there is none. */
+  private beamAt: { x: number; z: number } | null = null;
+  private beamTo = new THREE.Vector3();
   /** Seconds left of the current shake, how long it lasts in all, and its size, m. */
   private shakeFor = 0;
   private shakeTime = SHAKE;
@@ -226,10 +246,12 @@ export class GameRenderer {
       built.rotorDisc.traverse((o) => (o.castShadow = false));
       built.rotorSweep.traverse((o) => (o.castShadow = false));
       built.lights.group.traverse((o) => (o.castShadow = false));
+      if (built.beam) built.beam.castShadow = false;
       // The landing light lights the ground but never casts a shadow.
       built.lights.spot.castShadow = built.lights.panelGlow.castShadow = false;
       this.scene.add(built.root);
       this.models.set(spec, built);
+      if (spec === UFO) silhouette(built.exterior, this.ufoShape);
     }
     return m;
   }
@@ -250,6 +272,13 @@ export class GameRenderer {
   /** Shows a helicopter in grey, as one still to buy, until a helicopter is painted again. */
   greyOut(id: AircraftId) {
     greyOut(id);
+  }
+
+  /** Shows the UFO as a black shape, while it is a secret; null shows it as it is. */
+  setUfoShape(shape: Shape | null) {
+    this.ufoShape = shape;
+    const m = this.models.get(UFO);
+    if (m) silhouette(m.exterior, shape);
   }
 
   /** Paints a helicopter's body, and the wreck it would leave; null gives back its own colour. */
@@ -297,9 +326,7 @@ export class GameRenderer {
     if (this.towerLight) this.towerLight.visible = true;
     this.syncHeliLights();
     this.sky.visible = !on;
-    const horizon = on ? NIGHT.horizon : HAZE;
-    this.scene.fog!.color.setHex(horizon);
-    (this.scene.background as THREE.Color).copy(horizonColour(new THREE.Color(horizon)));
+    this.applyAir();
     this.hemi.color.setHex(on ? NIGHT.hemiSky : DAY.hemiSky);
     this.hemi.groundColor.setHex(on ? NIGHT.hemiGround : DAY.hemiGround);
     this.hemi.intensity = on ? NIGHT.hemi : DAY.hemi;
@@ -312,6 +339,26 @@ export class GameRenderer {
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = on ? NIGHT.blobShadow : DAY.blobShadow;
     this.beacon.traverse((o) => ((o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.color.setHex(DAY.beacon).multiplyScalar(on ? NIGHT.unlit : 1));
     this.compileHidden();
+  }
+
+  /** Night mist, from 0 (a clear night) to 1 (as thick as the final mission has it). */
+  private setMist(amount: number) {
+    if (amount === this.mist) return;
+    this.mist = amount;
+    this.applyAir();
+  }
+
+  /** How far one can see, and the colour it all fades into. The mist hides the sky as well, like low cloud. */
+  private applyAir() {
+    const m = this.mist, fog = this.scene.fog as THREE.Fog;
+    fog.color.setHex(this.night ? NIGHT.horizon : HAZE);
+    if (m) fog.color.lerp(new THREE.Color(NIGHT.mist), m);
+    // By ratios, so lifting mist recedes evenly rather than all at the end.
+    fog.near = FOG_NEAR * (MIST_NEAR / FOG_NEAR) ** m;
+    fog.far = FOG_FAR * (VISITOR.sight / FOG_FAR) ** m;
+    (this.scene.background as THREE.Color).copy(horizonColour(fog.color));
+    mistOnLights.value = (m * 3) / VISITOR.sight;
+    this.nightSky?.traverse((o) => ((o as THREE.Mesh).material as THREE.Material).opacity = 1 - m);
   }
 
   /** Other lighting means other shaders: builds them now for what is still hidden, so an explosion does not stall on them. */
@@ -373,6 +420,20 @@ export class GameRenderer {
       this.scene.add(this.rescueFx.group);
     }
     this.rescueFx?.set(people, padActive, hold);
+    const at = this.heli.root.position;
+    this.beamAt = !hold ? null : hold.kind === 'pad' ? HELIPAD : (people?.find((p) => Math.hypot(p.x - at.x, p.z - at.z) <= RESCUE.ringRadius) ?? null);
+  }
+
+  /** Shows a try at the final mission, which is then drawn as it stands; null clears it. */
+  setVisitor(m: VisitorMission | null) {
+    this.farewell = this.farewellView = null;
+    if (this.visitorFx) {
+      this.scene.remove(this.visitorFx.group);
+      this.visitorFx.dispose();
+    }
+    this.visitorFx = m && new VisitorFx(m, this.world, this.calm.matches);
+    if (this.visitorFx) this.scene.add(this.visitorFx.group);
+    this.setMist(m ? 1 : 0);
   }
 
   /** A short jolt of the chase camera, unless the player prefers less motion. */
@@ -396,6 +457,34 @@ export class GameRenderer {
   /** The free part of the window, px: the showroom camera centres the helicopter there. */
   setShowroomStage(r: { left: number; top: number; width: number; height: number }) {
     this.showroomStage = r;
+  }
+
+  /**
+   * Stands to one side of the helicopter and the wreck, far enough to see the UFO go round, then looks up after it.
+   * With reduced motion it is there at once and never moves.
+   */
+  private placeFarewellCamera(t: number, heli: THREE.Vector3, dt: number) {
+    const { from, at } = this.visitorFx!.farewell(t, heli), calm = this.calm.matches;
+    // The mist lifts, and there are the stars.
+    this.setMist(1 - THREE.MathUtils.smoothstep(t, 0.5, FAREWELL.leaveAt - 1));
+    if (!this.farewellView) {
+      const middle = heli.clone().lerp(from, 0.4), across = Math.atan2(from.x - heli.x, from.z - heli.z);
+      // Of the two sides, the one with fewer trees in the way.
+      const sides = [1, -1].map((k) => {
+        const a = across + (k * Math.PI) / 2, x = middle.x + Math.sin(a) * FAREWELL_VIEW, z = middle.z + Math.cos(a) * FAREWELL_VIEW;
+        const trees = this.world.obstaclesNear(x, z, 9).length * 3 + this.world.obstaclesNear((x + middle.x) / 2, (z + middle.z) / 2, 12).length;
+        return { trees, spot: new THREE.Vector3(x, Math.max(this.world.heightAt(x, z) + 7, middle.y + 9), z) };
+      });
+      this.farewellView = { from: (sides[1].trees < sides[0].trees ? sides[1] : sides[0]).spot, at: middle.setY(middle.y + 4) };
+      if (calm) this.camera.position.copy(this.farewellView.from);
+      this.farewellLook.copy(calm ? this.farewellView.at : heli);
+    }
+    const view = this.farewellView;
+    if (!calm) {
+      this.camera.position.lerp(view.from, Math.min(1, dt * 2));
+      this.farewellLook.lerp(t > FAREWELL.leaveAt ? at : view.at, Math.min(1, dt * (t > FAREWELL.leaveAt ? 5 : 2)));
+    }
+    this.camera.lookAt(this.farewellLook);
   }
 
   private placeShowroomCamera(s: HelicopterState) {
@@ -469,6 +558,7 @@ export class GameRenderer {
 
     this.fireFx?.update(frameDt);
     this.rescueFx?.update(frameDt, s.pos);
+    this.visitorFx?.update(frameDt, s.pos);
     this.crashFx.update(frameDt, s, h.root);
     const wrecked = this.crashFx.wrecked(s);
 
@@ -476,6 +566,18 @@ export class GameRenderer {
     this.tailAngle += s.omega * 5.5 * frameDt;
     h.rotor.rotation.y = this.rotorAngle;
     h.tailRotor.rotation.x = this.tailAngle;
+
+    if (h.spinner) pulse(performance.now() / 1000, this.calm.matches);
+    if (h.spinner && !this.calm.matches) h.spinner.rotation.y += SPINNER_RATE * frameDt;
+    if (h.beam) {
+      h.beam.visible = !!this.beamAt && !wrecked;
+      if (this.beamAt) {
+        const to = h.root.worldToLocal(this.beamTo.set(this.beamAt.x, this.world.heightAt(this.beamAt.x, this.beamAt.z), this.beamAt.z));
+        h.beam.position.set(0, -0.6, 0);
+        h.beam.scale.y = to.sub(h.beam.position).length();
+        h.beam.quaternion.setFromUnitVectors(DOWN, to.normalize());
+      }
+    }
 
     h.cyclic.rotation.x = c.cyclicPitch * 0.28;
     h.cyclic.rotation.z = -c.cyclicRoll * 0.28;
@@ -512,7 +614,8 @@ export class GameRenderer {
     if (cockpit) {
       this.camera.position.set(0, 0, 0);
       this.camera.rotation.set(look.pitch - 0.08, look.yaw, 0, 'YXZ');
-    } else if (this.mode === 'showroom') this.placeShowroomCamera(s);
+    } else if (this.farewell !== null && this.visitorFx) this.placeFarewellCamera(this.farewell, h.root.position, frameDt);
+    else if (this.mode === 'showroom') this.placeShowroomCamera(s);
     else {
       // The chase camera stands further back from a bigger helicopter.
       const size = A.rotorRadius / AIRCRAFT.rotorRadius;

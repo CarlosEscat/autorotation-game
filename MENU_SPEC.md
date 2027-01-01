@@ -140,6 +140,7 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - Results, top to bottom: "Time's up" (or "Crashed" in red, with what was hit), the score, the place on the board, rescued and best load (and fires put out, in the Heavy); coins earned in this run and the total; the goals met (green, with what they paid) and then those still open (with progress); a bar toward the next helicopter, hidden once all are owned; **Play again** (hero, Enter); **High scores** and **Menu**.
 - The top 10 has its own screen. Opened from the results, its back key returns there, and the initials of the run can be changed on it. A run that makes the board for the first time still asks for initials before the results.
 - Wide but short screens put coins and goals beside the score and keys. Play again is always in view.
+- Once the UFO is won, the high score screen has two tabs, **Helicopters** and **UFO**. Opened from the results, it shows the board of that run.
 - Presses in the first 0.6 s of the results do nothing: they were meant for the flight.
 - The pause menu lists the three goals during a Rescue run only.
 
@@ -150,7 +151,14 @@ Passed lessons show three stars. Filled `#eef2f5`, empty `#2b2f32`. Wrap in `rol
 - Buying takes two presses: the first turns the price into "Buy for 1,000?", the second buys. Another helicopter, or 4 s without a press, turns it back. Two presses within 0.35 s count as one.
 - Paint: seven swatches, the helicopter's own colour first. A colour with a coin in its corner is not bought yet. Pressing an owned colour puts it on for good. Pressing another shows it on the model and turns the main key into "Paint: 150", bought with the same two presses. Without the coins for it the line says how many are missing, and the main key keeps its usual job. Another helicopter, leaving, or pressing the current colour again drops a colour that was only tried on.
 - A colour is bought once for every helicopter and chosen for each. It shows in Play and Free flight; lessons keep the original colours.
-- Free flight's hangar is separate: every helicopter is open there, for nothing.
+- Free flight's hangar is separate: every helicopter is open there, for nothing. The UFO joins them only once it is won.
+- The fifth and last place is a secret, "???", with a dark shape on the apron. It has four states: **hidden** while a helicopter is still to be bought; **for sale**, a beacon for 5,000 coins, bought with the same two presses; **ready**, where the main key starts the final mission; and **won**, the UFO, which is flown and painted like the rest.
+
+### 4.7 The final mission: HUD, results and ending
+- HUD: the clock, one line saying what to do next (first how to take off), signal bars while searching, an arrow to each place once it is known (the wreck within 60 m, or after 100 s), and how many power cells are aboard.
+- Lost: "CRASH" with what was hit, or "SIGNAL LOST" when time runs out. **Try again** (Enter) costs nothing; **Hangar**.
+- Won: the UFO is saved as the player's first, so closing the game now loses nothing. Then a scene of ten seconds: the HUD goes, the helicopter hovers by itself, and the UFO rises, goes once round it and shoots up into the sky, while the mist lifts and the stars come out. Enter or a tap skips it, after the first second. With reduced motion the camera stands still, and the UFO leaves the top of the picture.
+- Final card, top to bottom: "Mission complete", "The visitor left you a present.", **THE UFO**, people rescued and best run, "Thank you for playing"; **Fly the UFO** (hero, Enter) starts a run in it, always at night; **Hangar** and **Menu**.
 
 ## 5. State and data
 

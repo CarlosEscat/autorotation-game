@@ -1,7 +1,7 @@
-import { COLOUR_IDS, ColourId, PROGRESS, Progress, nextAircraft } from '../game/progress';
+import { COLOUR_IDS, ColourId, PROGRESS, Progress, VisitorState, nextAircraft, visitorState } from '../game/progress';
 import { RESCUE } from '../game/rescue';
 import { BODY_COLOURS, PAINTS } from '../render/materials';
-import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, stepAircraft } from '../sim/aircraft';
+import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, HELICOPTER_IDS, stepAircraft } from '../sim/aircraft';
 import { SCREWS, attachSwipe, backKey, coin, esc, hangarArrow, num, screen } from './parts';
 
 export interface HangarHandlers {
@@ -9,7 +9,11 @@ export interface HangarHandlers {
   onLook(id: AircraftId): void;
   /** Returns whether it was bought. */
   onBuy(id: AircraftId): boolean;
+  /** Returns whether it was bought. */
+  onBuyBeacon(): boolean;
   onPlay(id: AircraftId): void;
+  /** Fly the final mission. */
+  onMission(): void;
   /** Show a colour on the model without keeping it; null is the helicopter's own. */
   onTryPaint(id: AircraftId, c: ColourId | null): void;
   /** Returns whether it was bought. */
@@ -24,6 +28,13 @@ const PURPOSE: Record<AircraftId, string> = {
   heavy: 'Big loads, and fires to put out. Slow to turn and stop',
   fast: 'The fastest by far, with four seats. Easy to crash',
   stunt: 'Nimble, and scores points for tricks',
+  ufo: 'Beams people up from 80 ft. Its scores have a board of their own',
+};
+/** The last place keeps its secret until the final mission is won: what it says until then. */
+const SECRET: Record<Exclude<VisitorState, 'won'>, { name: string; blurb: string }> = {
+  hidden: { name: '???', blurb: 'Something is out there. Own all four helicopters to learn more.' },
+  forSale: { name: 'Strange beacon', blurb: 'It picks up a signal, but only at night.' },
+  ready: { name: 'The Visitor', blurb: 'Follow the signal.' },
 };
 /** The swatches, the helicopter's own colour first. */
 const SWATCHES: (ColourId | null)[] = [null, ...COLOUR_IDS];
@@ -87,15 +98,26 @@ export class PlayHangar {
     return this.progress!.coins >= PROGRESS.colourPrice ? this.tried : null;
   }
 
+  /** What the last place still hides; null for a helicopter, and for the UFO once it is won. */
+  private get secret(): Exclude<VisitorState, 'won'> | null {
+    const state = visitorState(this.progress!);
+    return this.id === 'ufo' && state !== 'won' ? state : null;
+  }
+
+  /** What the thing on show costs: in the last place, the beacon. */
+  private get price(): number {
+    return this.id === 'ufo' ? PROGRESS.beaconPrice : PROGRESS.prices[this.id];
+  }
+
   /** The helicopter on show. */
   get aircraft(): AircraftId {
     return this.id;
   }
 
-  /** Gets ready to open, on the helicopter chosen for Play. */
-  show(p: Progress) {
+  /** Gets ready to open, on the helicopter chosen for Play unless told otherwise. */
+  show(p: Progress, at: AircraftId = p.aircraft) {
     this.progress = p;
-    this.id = p.aircraft;
+    this.id = at;
     this.tried = null;
     this.pressedAt = -Infinity;
     this.sync();
@@ -112,7 +134,7 @@ export class PlayHangar {
   }
 
   private step(by: 1 | -1) {
-    this.id = stepAircraft(this.id, by);
+    this.id = stepAircraft(this.id, by, AIRCRAFT_IDS);
     this.tried = null;
     this.sync();
     this.handlers.onLook(this.id);
@@ -140,6 +162,7 @@ export class PlayHangar {
     this.pressedAt = now;
     if (hasty) return;
     const c = this.offer;
+    if (this.secret === 'ready') return this.handlers.onMission();
     if (!c && p.owned.includes(this.id)) return this.handlers.onPlay(this.id);
     if (!this.armed) {
       this.arm(true);
@@ -149,16 +172,17 @@ export class PlayHangar {
       if (!this.handlers.onBuyPaint(c)) return;
       this.handlers.onUsePaint(this.id, c);
       this.tried = null;
-    } else if (!this.handlers.onBuy(this.id)) return;
+    } else if (!(this.secret ? this.handlers.onBuyBeacon() : this.handlers.onBuy(this.id))) return;
     this.sync();
-    this.q('[role="status"]').textContent = `${c ? colourName(c) : AIRCRAFT_TYPES[this.id].name} bought. ${num(p.coins)} coins left.`;
+    this.q('[role="status"]').textContent = `${c ? colourName(c) : this.secret ? 'Beacon' : AIRCRAFT_TYPES[this.id].name} bought. ${num(p.coins)} coins left.`;
   }
 
   private sync() {
     this.arm(false);
-    const p = this.progress!, a = AIRCRAFT_TYPES[this.id], price = PROGRESS.prices[this.id];
+    const p = this.progress!, a = AIRCRAFT_TYPES[this.id], price = this.price, secret = this.secret;
     const facts = Object.entries({ Seats: RESCUE.seats[this.id], Speed: a.facts.Speed, Agility: a.facts.Agility }).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-    const info = `<h3 class="hg-name">${esc(a.name)}</h3><p class="hg-blurb">${esc(PURPOSE[this.id])}</p><dl class="hg-facts">${facts}</dl>`;
+    const { name, blurb } = secret ? SECRET[secret] : { name: a.name, blurb: PURPOSE[this.id] };
+    const info = `<h3 class="hg-name">${esc(name)}</h3><p class="hg-blurb">${esc(blurb)}</p>${secret ? '' : `<dl class="hg-facts">${facts}</dl>`}`;
     // Written only when it changes, or a screen reader would read it all again.
     if (this.q('.hg-info').innerHTML !== info) this.q('.hg-info').innerHTML = info;
     this.q('.hg-count').textContent = `${AIRCRAFT_IDS.indexOf(this.id) + 1} of ${AIRCRAFT_IDS.length}`;
@@ -166,9 +190,13 @@ export class PlayHangar {
     const short = price - p.coins, shortPaint = PROGRESS.colourPrice - p.coins;
     this.q('.hg-saving').innerHTML = this.tried
       ? `<span>${colourName(this.tried)}${shortPaint > 0 ? ` costs ${PROGRESS.colourPrice}: ${num(shortPaint)} to go` : ', for every helicopter'}</span>`
+      : secret === 'hidden'
+      ? `<span>${HELICOPTER_IDS.filter((id) => p.owned.includes(id)).length} of ${HELICOPTER_IDS.length} helicopters owned</span>`
+      : secret === 'ready'
+      ? `<span>You fly the ${esc(AIRCRAFT_TYPES[p.aircraft].name)}</span>`
       : p.owned.includes(this.id)
-      ? `<span>${this.id === p.aircraft ? 'Your helicopter for Play' : 'Yours'}</span>`
-      : `<span>${short > 0 ? `${num(short)} to go` : this.id === nextAircraft(p) ? 'Ready to buy' : 'You can afford this one'}</span><div class="lesson-bar"><div style="width:${Math.min(100, (100 * p.coins) / price)}%"></div></div>`;
+      ? `<span>${this.id === p.aircraft ? `Your ${this.id === 'ufo' ? 'ride' : 'helicopter'} for Play` : 'Yours'}</span>`
+      : `<span>${short > 0 ? `${num(short)} to go` : secret || this.id === nextAircraft(p) ? 'Ready to buy' : 'You can afford this one'}</span><div class="lesson-bar"><div style="width:${Math.min(100, (100 * p.coins) / price)}%"></div></div>`;
     this.syncKey();
     this.syncPaint();
   }
@@ -186,10 +214,10 @@ export class PlayHangar {
   }
 
   private syncKey() {
-    const p = this.progress!, offer = this.offer, price = offer ? PROGRESS.colourPrice : PROGRESS.prices[this.id], owned = !offer && p.owned.includes(this.id);
-    const el = this.q('[data-h="main"]') as HTMLButtonElement;
-    el.disabled = !owned && p.coins < price;
+    const p = this.progress!, offer = this.offer, price = offer ? PROGRESS.colourPrice : this.price, owned = !offer && p.owned.includes(this.id);
+    const el = this.q('[data-h="main"]') as HTMLButtonElement, secret = this.secret;
+    el.disabled = secret === 'hidden' || (secret !== 'ready' && !owned && p.coins < price);
     el.classList.toggle('armed', this.armed);
-    el.querySelector('.legend')!.innerHTML = owned ? 'Play' : this.armed ? `Buy for ${num(price)}?` : `${offer ? 'Paint: ' : ''}${coin(price)}`;
+    el.querySelector('.legend')!.innerHTML = secret === 'hidden' ? 'Locked' : secret === 'ready' ? 'Start mission' : owned ? 'Play' : this.armed ? `Buy for ${num(price)}?` : `${offer ? 'Paint: ' : ''}${coin(price)}`;
   }
 }

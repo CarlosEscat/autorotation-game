@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GoalId, PROGRESS, Progress, buyAircraft, buyColour, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, normalizeProgress, payRun, selectAircraft, setPaint, settleGoals,
+  GoalId, PROGRESS, Progress, buyAircraft, buyBeacon, buyColour, canAffordNew, goalViews, newLedger, newProgress, nextAircraft, nextToBuy, normalizeProgress, payRun, selectAircraft, setPaint, settleGoals, visitorState, winUfo,
 } from '../src/game/progress';
 import { RunReport } from '../src/game/rescue';
 
@@ -142,7 +142,7 @@ describe('buying', () => {
     expect(canAffordNew(p)).toBe(false);
     p.owned.push('heavy', 'stunt', 'fast');
     p.coins = 99999;
-    expect([nextAircraft(p), canAffordNew(p)]).toEqual([null, false]);
+    expect([nextAircraft(p), canAffordNew(p)]).toEqual([null, true]); // the beacon
   });
 });
 
@@ -152,8 +152,8 @@ describe('progress in a save', () => {
   });
   it('drops what it does not know and puts the goals right', () => {
     const p = normalizeProgress({
-      coins: 12.7, owned: ['heavy', 'heavy', 'ufo'], aircraft: 'stunt', colours: ['green', 'pink', 'green'], paint: { heavy: 'green', light: 'white', ufo: 'green' },
-      active: [{ id: 'score', done: true }, { id: 'score' }, { id: 'tricksAll' }, null], steps: { score: 2, fullLoads: -1, ufo: 4 }, totals: { rescued: 30, tricks: 'x' },
+      coins: 12.7, owned: ['heavy', 'heavy', 'blimp'], aircraft: 'stunt', colours: ['green', 'pink', 'green'], paint: { heavy: 'green', light: 'white', blimp: 'green' },
+      active: [{ id: 'score', done: true }, { id: 'score' }, { id: 'tricksAll' }, null], steps: { score: 2, fullLoads: -1, blimp: 4 }, totals: { rescued: 30, tricks: 'x' },
     });
     expect(p).toMatchObject({ coins: 12, owned: ['light', 'heavy'], aircraft: 'light', colours: ['green'], paint: { heavy: 'green' }, steps: { score: 2 }, totals: { rescued: 30, tricks: 0 } });
     expect(ids(p)[0]).toBe('rescueAll');
@@ -182,5 +182,54 @@ describe('progress in a save', () => {
     setPaint(p, 'stunt', 'black');
     pay(p, { score: 800, rescued: 12, fullLoads: 1 });
     expect(normalizeProgress(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+});
+
+describe('the beacon and the UFO', () => {
+  const saved = (coins: number, ...owned: Progress['owned']): Progress => ({ ...newProgress(), coins, owned: ['light', ...owned] });
+  const all = ['heavy', 'fast', 'stunt'] as const;
+
+  it('the beacon needs all four helicopters and its price, and is charged once', () => {
+    const three = saved(9000, 'heavy', 'fast'), poor = saved(PROGRESS.beaconPrice - 1, ...all), p = saved(PROGRESS.beaconPrice + 10, ...all);
+    expect([buyBeacon(three), three.coins, three.beacon]).toEqual([false, 9000, false]);
+    expect([buyBeacon(poor), poor.coins, poor.beacon]).toEqual([false, PROGRESS.beaconPrice - 1, false]);
+    expect([buyBeacon(p), p.coins, p.beacon]).toEqual([true, 10, true]);
+    p.coins = 9000;
+    expect([buyBeacon(p), p.coins]).toEqual([false, 9000]);
+  });
+
+  it('the fifth place goes from hidden to for sale, ready and won', () => {
+    const p = saved(PROGRESS.beaconPrice, 'heavy', 'fast');
+    expect(visitorState(p)).toBe('hidden');
+    p.owned.push('stunt');
+    expect(visitorState(p)).toBe('forSale');
+    buyBeacon(p);
+    expect(visitorState(p)).toBe('ready');
+    winUfo(p);
+    expect(visitorState(p)).toBe('won');
+  });
+
+  it('winning gives the UFO and chooses it, once, and lasts in a save', () => {
+    const p = saved(PROGRESS.beaconPrice, ...all);
+    winUfo(p);
+    expect(p.owned).not.toContain('ufo'); // no beacon, no mission to win
+    buyBeacon(p);
+    winUfo(p);
+    winUfo(p);
+    expect([p.owned.filter((id) => id === 'ufo').length, p.aircraft]).toEqual([1, 'ufo']);
+    expect(normalizeProgress(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+
+  it('comes next once every helicopter is owned, and lights the Hangar key', () => {
+    const p = saved(0, 'heavy', 'stunt');
+    p.colours = ['white', 'yellow', 'orange', 'green', 'purple', 'black'];
+    expect(nextToBuy(p)).toEqual({ name: 'Arrow', price: PROGRESS.prices.fast });
+    p.owned.push('fast');
+    expect([nextToBuy(p), canAffordNew(p)]).toEqual([{ name: '???', price: PROGRESS.beaconPrice }, false]);
+    p.coins = PROGRESS.beaconPrice;
+    expect(canAffordNew(p)).toBe(true);
+    buyBeacon(p);
+    p.coins = 99999;
+    expect([nextToBuy(p), canAffordNew(p)]).toEqual([null, false]);
   });
 });

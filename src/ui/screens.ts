@@ -1,7 +1,7 @@
 import { ARCADE_KEYS, KEY_BINDINGS } from '../input/keyboard';
 import { BOARD_SIZE, InitialsEntry, ScoreEntry } from '../game/highScores';
-import { Difficulty, FlightConfig } from '../game/session';
-import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, stepAircraft } from '../sim/aircraft';
+import { Difficulty, FlightConfig, AIRPORT_START } from '../game/session';
+import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, hangarIds, stepAircraft } from '../sim/aircraft';
 import { ALL_LEVELS, HEAVY_LEVELS, HEAVY_TIER, LEVELS, LessonState, LevelDef, ObjectiveStatus, TIERS, TierDef, heavyStates, lessonStates, tierOf } from '../game/levels';
 import { KEY_WORDS, Mode } from '../game/hints';
 import { MAX_STARS, RANK_TITLES, RATINGS, Requirement, Stars, formatFlightTime, nextRank, ratingsHeld, requirementsFor, totalStars } from '../game/licence';
@@ -30,7 +30,7 @@ export const ALTITUDES = [
 ];
 export const AIRSPEEDS = [60, 75, 90];
 /** The faster helicopters start faster: the same three keys, with these speeds. */
-const START_AIRSPEEDS: Record<AircraftId, number[]> = { light: AIRSPEEDS, heavy: [90, 120, 150], fast: [120, 160, 200], stunt: [80, 100, 120] };
+const START_AIRSPEEDS: Record<AircraftId, number[]> = { light: AIRSPEEDS, heavy: [90, 120, 150], fast: [120, 160, 200], stunt: [80, 100, 120], ufo: AIRSPEEDS };
 /** Start airspeed for the chosen helicopter. */
 export const startAirspeed = (s: Settings) => START_AIRSPEEDS[s.aircraft][Math.max(0, AIRSPEEDS.indexOf(s.airspeedKt))];
 export const WIND_PRESETS: Record<Settings['wind'], { kt: number; from: number; label: string }> = {
@@ -39,12 +39,13 @@ export const WIND_PRESETS: Record<Settings['wind'], { kt: number; from: number; 
   strong: { kt: 15, from: 330, label: '15 kt' },
 };
 const DIFFICULTIES: Record<Difficulty, string> = { easy: 'Arcade', normal: 'Realistic' };
+/** The realistic model needs a rotor, so the UFO flies on Arcade whatever the setting says. */
+export const isArcade = (s: Settings) => s.difficulty === 'easy' || s.aircraft === 'ufo';
 export const TIMES: Record<Settings['time'], string> = { day: 'Day', night: 'Night' };
 
 export const DEFAULT_SETTINGS: Settings = { aircraft: 'light', difficulty: 'easy', altitudeFt: 700, airspeedKt: 90, wind: 'strong', hints: true, time: 'day' };
 
-/** Free flight from the airport (`altitudeFt` 0): on the runway near its south end, facing up its length. */
-export const AIRPORT_START = { x: -180, z: -250, yaw: 0 };
+/** Free flight from the airport. */
 export const fromAirport = (s: Settings) => s.altitudeFt === 0;
 
 const nearest = (opts: number[], v: number) => opts.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
@@ -66,18 +67,18 @@ export function normalizeSettings(s: Partial<Settings> = {}): Settings {
 /** Free flight: the engine never fails. */
 export function configFromSettings(s: Settings): FlightConfig {
   const w = WIND_PRESETS[s.wind];
-  const arcade = s.difficulty === 'easy';
+  const arcade = isArcade(s);
   const parked = fromAirport(s);
   return {
     aircraft: s.aircraft,
     altitudeFt: s.altitudeFt,
     // Arcade starts in a still hover: nothing moves until the player does.
     airspeedKt: arcade || parked ? 0 : startAirspeed(s),
-    ...(parked ? { start: { ...AIRPORT_START, settle: 'skids' as const } } : {}),
+    ...(parked ? { start: AIRPORT_START } : {}),
     windKt: arcade ? 0 : w.kt,
     windFromDeg: w.from,
     failureDelay: 1e9,
-    difficulty: s.difficulty,
+    difficulty: arcade ? 'easy' : s.difficulty,
     controls: arcade ? 'arcade' : 'direct',
     ...(arcade ? { guard: 'none' as const } : {}),
     night: s.time === 'night',
@@ -91,8 +92,8 @@ const windText = (w: { kt: number; from: number }) => (w.kt === 0 ? 'Calm' : `${
 export const flightSummary = (s: Settings) =>
   [
     fromAirport(s) ? 'Airport' : `${s.altitudeFt} ft`,
-    ...(s.difficulty === 'easy' ? [] : [...(fromAirport(s) ? [] : [`${startAirspeed(s)} kt`]), windText(WIND_PRESETS[s.wind])]),
-    DIFFICULTIES[s.difficulty],
+    ...(isArcade(s) ? [] : [...(fromAirport(s) ? [] : [`${startAirspeed(s)} kt`]), windText(WIND_PRESETS[s.wind])]),
+    DIFFICULTIES[isArcade(s) ? 'easy' : s.difficulty],
     TIMES[s.time],
   ].join(' · ');
 
@@ -123,6 +124,12 @@ export interface MenuHandlers {
   onInitials(initials: string): void;
 }
 
+/** The high score boards; `ufo` is null until the UFO is won. */
+export interface Boards {
+  scores: ScoreEntry[];
+  ufo: ScoreEntry[] | null;
+}
+
 /** What the results screen of a Rescue run shows. */
 export interface RescueResult {
   score: number;
@@ -136,6 +143,9 @@ export interface RescueResult {
   /** This run's row on the board; no such row when it did not make it. */
   id: string;
   scores: ScoreEntry[];
+  /** Both boards, and whether this run is on the UFO's. */
+  boards: Boards;
+  ufo: boolean;
   /** Points it was short of the board. */
   short: number;
   /** What the initials entry starts on. */
@@ -145,7 +155,7 @@ export interface RescueResult {
   total: number;
   /** The goals this run met, then those still open. */
   goals: GoalView[];
-  /** The next helicopter to save for; null once every one is owned. */
+  /** What to save for next; null once there is nothing left. */
   next: { name: string; price: number } | null;
   /** There is something new the player could buy now. */
   affordable: boolean;
@@ -185,6 +195,8 @@ export class Screens {
   private progress: Progress | null = null;
   /** The run on the results screen, and its initials while they are being entered. */
   private result: RescueResult | null = null;
+  /** What the high score screen shows, so its tabs can switch. */
+  private shownBoards: { boards: Boards; run: string } | null = null;
   private entry: { letters: InitialsEntry; from: number } | null = null;
   /** Sits above every other screen and is not one of `all`, so changing screens never hides it. */
   private promotion: HTMLElement;
@@ -299,7 +311,11 @@ export class Screens {
       else if (a === 'scores') this.handlers.onScores();
       else if (a === 'hangar') this.handlers.onOpenHangar();
       else if (a === 'board') this.handlers.onBoard();
-      else if (a === 'results') this.show('results');
+      else if (a === 'tab') {
+        const ufo = !!el!.dataset.ufo;
+        this.showScores(this.shownBoards!.boards, this.shownBoards!.run, ufo);
+        this.scores.querySelector<HTMLElement>('[data-a="tab"][aria-pressed="true"]')!.focus();
+      } else if (a === 'results') this.show('results');
       else if (a === 'ini-edit') this.openEntry();
       else if (a === 'ini-save') this.closeEntry(true);
       else if (a === 'ini-step') {
@@ -376,7 +392,7 @@ export class Screens {
   }
 
   private stepHeli(by: 1 | -1) {
-    this.settings.aircraft = stepAircraft(this.settings.aircraft, by);
+    this.settings.aircraft = stepAircraft(this.settings.aircraft, by, hangarIds(this.progress?.owned ?? []));
     this.syncHeli();
     this.syncFreeFlight();
     this.handlers.onHangar(this.settings.aircraft);
@@ -384,10 +400,10 @@ export class Screens {
 
   /** Name, facts and place in the line of the helicopter on show. */
   private syncHeli() {
-    const a = AIRCRAFT_TYPES[this.settings.aircraft];
+    const a = AIRCRAFT_TYPES[this.settings.aircraft], ids = hangarIds(this.progress?.owned ?? []);
     const facts = Object.entries(a.facts).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     this.free.querySelector('.hg-info')!.innerHTML = `<h3 class="hg-name">${esc(a.name)}</h3><p class="hg-blurb">${esc(a.blurb)}</p><dl class="hg-facts">${facts}</dl>`;
-    this.free.querySelector('.hg-count')!.textContent = `${AIRCRAFT_IDS.indexOf(a.id) + 1} of ${AIRCRAFT_IDS.length}`;
+    this.free.querySelector('.hg-count')!.textContent = `${ids.indexOf(a.id) + 1} of ${ids.length}`;
   }
 
   /** The part of the window the helicopter may fill, in pixels. */
@@ -418,14 +434,15 @@ export class Screens {
   /** Light the keys that match the current settings, and update the summary and compass. */
   private syncFreeFlight() {
     const s = this.settings;
-    const cur: Record<string, string> = { alt: String(s.altitudeFt), ias: String(s.airspeedKt), wind: s.wind, diff: s.difficulty, time: s.time };
+    const cur: Record<string, string> = { alt: String(s.altitudeFt), ias: String(s.airspeedKt), wind: s.wind, diff: isArcade(s) ? 'easy' : s.difficulty, time: s.time };
     for (const k of this.free.querySelectorAll<HTMLElement>('[data-a="pick"]')) k.setAttribute('aria-pressed', String(cur[k.dataset.f!] === k.dataset.v));
+    this.free.querySelector<HTMLButtonElement>('[data-f="diff"][data-v="normal"]')!.disabled = s.aircraft === 'ufo';
     // The airspeed keys keep their place but show the speeds of the chosen helicopter.
     this.free.querySelectorAll<HTMLElement>('.ias-label').forEach((el, i) => (el.textContent = `${startAirspeed({ ...s, airspeedKt: AIRSPEEDS[i] })} kt`));
     // Arcade has no wind and starts in a hover; from the airport every flight starts standing still.
     const hide = (f: string, on: boolean) => (this.free.querySelector<HTMLElement>(`.field-${f}`)!.hidden = on);
-    hide('wind', s.difficulty === 'easy');
-    hide('ias', s.difficulty === 'easy' || fromAirport(s));
+    hide('wind', isArcade(s));
+    hide('ias', isArcade(s) || fromAirport(s));
     const w = WIND_PRESETS[s.wind];
     const compass = this.free.querySelector<SVGElement>('.compass')!;
     compass.classList.toggle('calm', w.kt === 0);
@@ -553,7 +570,7 @@ export class Screens {
       ${nextBlock}
       <h3>Logbook</h3>
       <dl class="logbook">
-        <div><dt>Flight time</dt><dd>${formatFlightTime(totalSeconds(b))}<small> ${AIRCRAFT_IDS.map((id) => `${AIRCRAFT_TYPES[id].name} ${formatFlightTime(b.airSeconds[id])}`).join(' · ')}</small></dd></div>
+        <div><dt>Flight time</dt><dd>${formatFlightTime(totalSeconds(b))}<small> ${hangarIds(b.airSeconds.ufo > 0 ? ['ufo'] : []).map((id) => `${AIRCRAFT_TYPES[id].name} ${formatFlightTime(b.airSeconds[id])}`).join(' · ')}</small></dd></div>
         <div><dt>Night</dt><dd>${formatFlightTime(b.nightSeconds)}</dd></div>
         <div><dt>Flights</dt><dd>${b.flights}</dd></div>
         <div><dt>Landings</dt><dd>${b.landings}</dd></div>
@@ -686,10 +703,12 @@ export class Screens {
 
   setProgress(p: Progress) {
     this.progress = p;
+    this.syncHeli();
   }
 
-  showHangar() {
-    this.playHangar.show(this.progress!);
+  /** Opens on the helicopter chosen for Play, or on another place. */
+  showHangar(at?: AircraftId) {
+    this.playHangar.show(this.progress!, at);
     this.show('hangar');
   }
 
@@ -763,18 +782,46 @@ export class Screens {
 
   /** The top 10 of the run whose results are up. */
   showBoard() {
-    this.showScores(this.result!.scores, this.result!.id);
+    this.showScores(this.result!.boards, this.result!.id, this.result!.ufo);
   }
 
   /** From the results of a run (`run` is its row) the back key returns there, and its initials can be changed. */
-  showScores(scores: ScoreEntry[], run = '') {
+  showScores(boards: Boards, run = '', ufo = false) {
+    const scores = (ufo && boards.ufo) || boards.scores;
+    this.shownBoards = { boards, run };
+    const tab = (on: boolean, label: string) => `<button class="key small" data-a="tab" data-ufo="${on ? 1 : ''}" aria-pressed="${on === ufo}"><span class="legend">${label}</span></button>`;
     this.scores.innerHTML = `<div class="panel small scores-panel">${SCREWS}
       <header class="sub-head">${run ? backKey('results', 'Back to the results') : backKey()}<h2 class="screen-title">High scores</h2></header>
+      ${boards.ufo ? `<div class="hs-tabs" role="group" aria-label="Board">${tab(false, 'Helicopters')}${tab(true, 'UFO')}</div>` : ''}
       ${scores.length ? '' : '<p class="hs-empty">No scores yet. Press Play and be the first.</p>'}
       ${scoreTable(scores, run)}
       ${run && scores.some((e) => e.id === run) ? '<div class="buttons"><button class="btn" data-a="ini-edit">Change initials</button></div>' : ''}
     </div>`;
     this.show('scores');
+  }
+
+  /** A try at the final mission was lost: `reason` is the crash, or null when time ran out. Trying again is free. */
+  showVisitorResult(reason: string | null) {
+    this.results.innerHTML = `<div class="panel small results-panel">${SCREWS}
+      <div class="outcome crash">${reason ? 'CRASH' : 'SIGNAL LOST'}</div>
+      <div class="reason">${esc(reason ?? 'The signal is fading. The visitor is still out there.')}</div>
+      <div class="buttons"><button class="btn primary" data-a="restart">Try again <small>(Enter)</small></button><button class="btn" data-a="hangar">Hangar</button></div>
+    </div>`;
+    this.show('results');
+  }
+
+  /** The end of the game: the final mission is won, and the UFO with it. */
+  showFinal(rescued: number, best: number) {
+    this.results.innerHTML = `<div class="panel results-panel rescue-result final">${SCREWS}
+      <div><div class="lvl-num">Mission complete</div>
+      <p class="reason">The visitor left you a present.</p>
+      <div class="outcome excellent">THE UFO</div>
+      <p class="reason">${num(rescued)} ${rescued === 1 ? 'person' : 'people'} rescued · best run ${num(best)}</p>
+      <p class="final-thanks">Thank you for playing</p></div>
+      <div class="rr-keys"><button class="key main hero" data-a="restart"><span class="lamp"></span><span class="legend">Fly the UFO</span><span class="desc">Enter</span></button>
+        <div class="buttons"><button class="btn" data-a="hangar">Hangar</button><button class="btn" data-a="menu">Menu</button></div></div>
+    </div>`;
+    this.show('results');
   }
 
   /** Fly around ended in a crash: no score, just try again or leave. */

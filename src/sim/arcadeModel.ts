@@ -58,6 +58,7 @@ export const ARCADE_TUNING: Record<AircraftId, ArcadeTuning> = {
   heavy: { top: 60, back: 12, accel: 12, brake: 16, climb: 12, descend: 10, turnHover: 60 * DEG, turnFast: 32 * DEG },
   fast: { top: 128.6, back: 12, accel: 18, brake: 28, climb: 15, descend: 12, turnHover: 70 * DEG, turnFast: 30 * DEG }, // 250 kt
   stunt: { top: 74.6, back: 14, accel: 20, brake: 24, climb: 15, descend: 12, turnHover: 110 * DEG, turnFast: 60 * DEG }, // 145 kt
+  ufo: { top: 95, back: 14, accel: 22, brake: 28, climb: 15, descend: 12, turnHover: 110 * DEG, turnFast: 60 * DEG }, // 185 kt
 };
 
 /** The helicopter stays within this distance of the middle of the map, and below this height above sea level (m). */

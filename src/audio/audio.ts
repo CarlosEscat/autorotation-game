@@ -6,10 +6,17 @@ export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private rotorGain!: GainNode;
+  /** How far the blades swing the rotor's volume around `rotorGain`: both must be 0 for silence. */
+  private rotorChop!: GainNode;
   private rotorLfo!: OscillatorNode;
   private rotorFilter!: BiquadFilterNode;
   private horn!: OscillatorNode;
   private hornGain!: GainNode;
+  /** The UFO's hum: two notes a little apart, so they beat against each other. */
+  private hum!: OscillatorNode[];
+  private humGain!: GainNode;
+  /** A UFO heard beside the helicopter: how high and how loud it hums, 0 to 1. */
+  visitor: { pitch: number; volume: number } | null = null;
   muted = false;
 
   /** Must be called from a user gesture. */
@@ -36,13 +43,13 @@ export class AudioEngine {
     this.rotorFilter.type = 'lowpass';
     this.rotorFilter.frequency.value = 420;
     this.rotorGain = ctx.createGain();
-    this.rotorGain.gain.value = 0.25;
-    const lfoDepth = ctx.createGain();
-    lfoDepth.gain.value = 0.22;
+    this.rotorGain.gain.value = 0;
+    this.rotorChop = ctx.createGain();
+    this.rotorChop.gain.value = 0;
     this.rotorLfo = ctx.createOscillator();
     this.rotorLfo.type = 'sawtooth';
     this.rotorLfo.frequency.value = 12.7;
-    this.rotorLfo.connect(lfoDepth).connect(this.rotorGain.gain);
+    this.rotorLfo.connect(this.rotorChop).connect(this.rotorGain.gain);
     noise.connect(this.rotorFilter).connect(this.rotorGain).connect(this.master);
     noise.start();
     this.rotorLfo.start();
@@ -54,6 +61,17 @@ export class AudioEngine {
     this.hornGain.gain.value = 0;
     this.horn.connect(this.hornGain).connect(this.master);
     this.horn.start();
+
+    this.humGain = ctx.createGain();
+    this.humGain.gain.value = 0;
+    this.humGain.connect(this.master);
+    this.hum = ['sine' as const, 'triangle' as const].map((type) => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.connect(this.humGain);
+      o.start();
+      return o;
+    });
   }
 
   setMuted(m: boolean) {
@@ -61,18 +79,35 @@ export class AudioEngine {
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.05);
   }
 
+  /** Also turns the engine sounds down, so that none comes back with a sound played outside a flight. */
   suspend() {
-    void this.ctx?.suspend();
+    if (!this.ctx) return;
+    this.setRotor(0);
+    this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    this.hornGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+    void this.ctx.suspend();
   }
 
-  /** `pitch` lowers the rotor sound for a bigger, slower-turning rotor (1 = the light helicopter). */
-  update(rpmPct: number, lowRpmWarning: boolean, time: number, pitch = 1) {
+  /** How loud the rotor is, 0 to 1. */
+  private setRotor(level: number) {
+    const t = this.ctx!.currentTime;
+    this.rotorGain.gain.setTargetAtTime(0.28 * level, t, 0.1);
+    this.rotorChop.gain.setTargetAtTime(0.22 * level, t, 0.1);
+  }
+
+  /**
+   * `pitch` lowers the rotor sound for a bigger, slower-turning rotor (1 = the light helicopter). `hum` is for an
+   * aircraft without one: its speed, 0 to 1, raises a hum that takes the rotor's place.
+   */
+  update(rpmPct: number, lowRpmWarning: boolean, time: number, pitch = 1, hum: number | null = null) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const r = Math.max(0, rpmPct) / 100;
     // Two blades: blade-passage frequency = 2 × rotor revolutions per second.
     this.rotorLfo.frequency.setTargetAtTime(Math.max(0.5, 12.7 * r * pitch), t, 0.05);
-    this.rotorGain.gain.setTargetAtTime(0.28 * Math.min(1, r * 1.1), t, 0.1);
+    this.setRotor(hum === null ? Math.min(1, r * 1.1) : 0);
+    this.humGain.gain.setTargetAtTime(hum === null ? 0.2 * (this.visitor?.volume ?? 0) : 0.2 * Math.min(1, r), t, 0.1);
+    this.hum.forEach((o, i) => o.frequency.setTargetAtTime((110 + 150 * (hum ?? this.visitor?.pitch ?? 0)) * (1 + 0.035 * i), t, 0.12));
     this.rotorFilter.frequency.setTargetAtTime((250 + 300 * r) * (0.5 + 0.5 * pitch), t, 0.1);
     // Low-RPM horn: steady pulsing tone.
     const on = lowRpmWarning && Math.floor(time * 4) % 2 === 0;
@@ -123,6 +158,11 @@ export class AudioEngine {
   /** The more people delivered together, the longer the flourish. */
   dropoff(people: number) {
     this.notes([523, 659, 784, 1047, 1319].slice(0, people + 2), 0.09, 0.15);
+  }
+
+  /** One beep of the wreck's signal; `strength` is 0 to 1. */
+  beep(strength: number) {
+    this.notes([520 + 560 * strength], 0, 0.04 + 0.05 * strength, 'sine');
   }
 
   tick() {

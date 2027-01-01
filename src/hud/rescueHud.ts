@@ -2,8 +2,8 @@ import { GoalView } from '../game/progress';
 import { GuidePoint, RescueEvent, RescueRun } from '../game/rescue';
 import { HelicopterState } from '../sim/state';
 
-const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad: 'HELIPAD', fire: 'FIRE' };
-const BLOCKED = { high: 'Go lower', fast: 'Slow down' };
+export const GUIDE_LABEL: Record<GuidePoint['kind'], string> = { person: 'RESCUE', pad: 'HELIPAD', fire: 'FIRE', ship: 'SHIP', cell: 'CELL' };
+export const BLOCKED = { high: 'Go lower', fast: 'Slow down' };
 const POP_SECONDS = 1.6;
 const GOAL_SECONDS = 2.5;
 /** Points show where the player is looking, then fly to the score: the whole trip, and the part of it spent waiting to be read. */
@@ -78,7 +78,7 @@ export class RescueHud {
     this.set('note', run.blocked ? BLOCKED[run.blocked] : prompt ?? (full ? 'FULL: go to the helipad' : dry ? 'NO WATER: hover low over the lake' : ''), text);
     this.set('hold', run.hold ? 'on' : '', state);
     if (run.hold) {
-      this.set('hold-text', run.hold.kind === 'pad' ? 'Dropping off' : 'Climbing aboard', text);
+      this.set('hold-text', run.aircraft === 'ufo' ? (run.hold.kind === 'pad' ? 'Beaming down' : 'Beaming up') : run.hold.kind === 'pad' ? 'Dropping off' : 'Climbing aboard', text);
       this.set('hold-bar', `${(run.hold.progress * 100).toFixed(0)}%`, width);
     }
   }

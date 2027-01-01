@@ -255,7 +255,32 @@ export const STUNT: AircraftSpec = {
   soundPitch: 1.1,
 };
 
-export type AircraftId = 'light' | 'heavy' | 'fast' | 'stunt';
+/**
+ * The prize of the final mission. Flown on the arcade model only, which needs no rotor: it has no blades, and its
+ * "rotor" is the saucer itself, for everything that asks how wide an aircraft is.
+ */
+export const UFO: AircraftSpec = {
+  ...STUNT,
+  rotorRadius: 4.5,
+  bladeCount: 0,
+  rollRateMax: 0,
+
+  skidHeight: 1.5,
+  hubHeight: 1.5,
+  tailBoomLength: 3.7, // the saucer's edge
+
+  gearHalfTrack: 1.7,
+  gearRearHalfTrack: 1.7,
+  gearFront: 1.7,
+  gearRear: 1.7,
+  bodyRadius: 4,
+
+  soundPitch: 1,
+};
+
+export type AircraftId = 'light' | 'heavy' | 'fast' | 'stunt' | 'ufo';
+/** The ones that are bought; the UFO is won. */
+export type HelicopterId = Exclude<AircraftId, 'ufo'>;
 
 export interface AircraftType {
   id: AircraftId;
@@ -272,14 +297,18 @@ export const AIRCRAFT_TYPES: Record<AircraftId, AircraftType> = {
   heavy: { id: 'heavy', name: 'Heavy', blurb: 'Fast, powerful firefighter', facts: { Speed: 'High', Agility: 'Low', 'Drops water': 'Yes' }, spec: HEAVY },
   fast: { id: 'fast', name: 'Arrow', blurb: 'Twin-rotor speedster, up to 250 kt', facts: { Speed: 'Very high', Agility: 'Medium', 'Drops water': 'No' }, spec: FAST },
   stunt: { id: 'stunt', name: 'BO 105', blurb: 'Stunt machine: barrel rolls and loops', facts: { Speed: 'High', Agility: 'Very high', 'Drops water': 'No' }, spec: STUNT },
+  ufo: { id: 'ufo', name: 'UFO', blurb: 'Not from around here', facts: { Speed: 'High', Agility: 'Very high', 'Drops water': 'No' }, spec: UFO },
 };
 
 export const AIRCRAFT_IDS = Object.keys(AIRCRAFT_TYPES) as AircraftId[];
+export const HELICOPTER_IDS = AIRCRAFT_IDS.filter((id): id is HelicopterId => id !== 'ufo');
 
-/** The helicopter `by` places further along the hangar, going round at the ends. */
-export function stepAircraft(id: AircraftId, by: 1 | -1): AircraftId {
-  const n = AIRCRAFT_IDS.length;
-  return AIRCRAFT_IDS[(AIRCRAFT_IDS.indexOf(id) + by + n) % n];
+/** What stands in the hangar: every helicopter, then the UFO once it is owned. */
+export const hangarIds = (owned: readonly AircraftId[]): readonly AircraftId[] => (owned.includes('ufo') ? AIRCRAFT_IDS : HELICOPTER_IDS);
+
+/** The aircraft `by` places further along the hangar, going round at the ends. */
+export function stepAircraft(id: AircraftId, by: 1 | -1, ids: readonly AircraftId[] = HELICOPTER_IDS): AircraftId {
+  return ids[(ids.indexOf(id) + by + ids.length) % ids.length];
 }
 
 export const diskArea = (a: AircraftSpec) => Math.PI * a.rotorRadius ** 2;

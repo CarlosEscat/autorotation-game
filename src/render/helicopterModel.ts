@@ -5,6 +5,7 @@ import { buildFastCockpit } from './fastCockpit';
 import { buildFastExterior } from './fastModel';
 import { buildHeavyExterior } from './heavyModel';
 import { buildStuntExterior } from './stuntModel';
+import { buildUfoExterior } from './ufoModel';
 import { PALETTE, lambert, paint } from './materials';
 import { V, bladeGeometry, mergeByMaterial, outline, roundBox, slab, tube, withWhite } from './modelKit';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -18,6 +19,10 @@ export interface Airframe {
   tailRotor: THREE.Group;
   /** A propeller facing backwards, seen face-on by the chase camera: its blades blur into a disc like the rotor's. */
   propeller?: { blades: THREE.Group; at: THREE.Vector3; radius: number };
+  /** Lights that go round the vertical axis, part of the exterior. */
+  spinner?: THREE.Object3D;
+  /** A cone of light, one metre long, that lifts people aboard. */
+  beam?: THREE.Mesh;
 }
 
 export interface Cockpit {
@@ -45,6 +50,8 @@ export interface HelicopterModel {
   tailRotor: THREE.Group;
   /** Blades of a pusher propeller, hidden once they turn too fast to see. */
   propBlades?: THREE.Group;
+  spinner?: THREE.Object3D;
+  beam?: THREE.Mesh;
   cyclic: THREE.Group;
   collective: THREE.Group;
   eye: THREE.Object3D;
@@ -55,13 +62,14 @@ export interface HelicopterModel {
 /** Paint for every helicopter: glossy, lit by the sky's environment map, with baked occlusion in the vertices. */
 export const HELI = {
   red: paint(PALETTE.paintRed, 0.36, 0.05, { vertexColors: true }),
-  // The four bodies are copies of their own, because players repaint them (see bodyPaint.ts).
+  // The bodies are copies of their own, because players repaint them (see bodyPaint.ts).
   redLight: paint(PALETTE.paintRed, 0.36, 0.05, { vertexColors: true }).clone(),
   redHeavy: paint(PALETTE.paintRedHeavy, 0.4, 0.05, { vertexColors: true }).clone(),
   white: paint(PALETTE.paintWhite, 0.4, 0.05, { vertexColors: true }),
   yellow: paint(PALETTE.paintYellow, 0.45, 0.05, { vertexColors: true }),
   blue: paint(PALETTE.paintBlue, 0.3, 0.15, { vertexColors: true }).clone(),
   navy: paint(PALETTE.paintNavy, 0.25, 0.2, { vertexColors: true }).clone(),
+  hull: paint(PALETTE.paintHull, 0.28, 0.5, { vertexColors: true }).clone(),
   silver: paint(PALETTE.paintSilver, 0.3, 0.55, { vertexColors: true }),
   trim: paint(PALETTE.trim, 0.55, 0.3, { vertexColors: true }),
   trimHeavy: paint(PALETTE.trimHeavy, 0.55, 0.3, { vertexColors: true }),
@@ -180,7 +188,12 @@ function buildLightExterior(): { exterior: THREE.Group; tailRotor: THREE.Group }
 }
 
 /** Main rotor (visible in both views): blades, the blurred disc and the cockpit-view sweeps. */
-function buildRotor(A: AircraftSpec) {
+export function buildRotor(A: AircraftSpec) {
+  if (!A.bladeCount) {
+    // Nothing to see, but the renderer fades these like any other rotor.
+    const nothing = () => new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)), new THREE.MeshBasicMaterial({ transparent: true }));
+    return { rotor: new THREE.Group(), rotorDisc: nothing(), rotorSweep: new THREE.Group().add(nothing()), counterRotors: [] };
+  }
   const rotor = new THREE.Group();
   rotor.position.set(0, A.hubHeight, 0);
   const bladeAngles = Array.from({ length: A.bladeCount }, (_, i) => (i * Math.PI * 2) / A.bladeCount);
@@ -291,16 +304,17 @@ export const EXTERIORS: Record<AircraftId, (A: AircraftSpec) => Airframe> = {
   heavy: buildHeavyExterior,
   fast: buildFastExterior,
   stunt: buildStuntExterior,
+  ufo: buildUfoExterior,
 };
 
 /** Where the cockpit sits: the heavy type's flight deck is in the nose, the fast one's seats are on the centre line. */
-const COCKPIT_AT: Record<AircraftId, [number, number, number]> = { light: [0, 0, 0], heavy: [0.2, 0.05, -3.4], fast: [0, 0, -0.9], stunt: [0, 0, -0.35] };
+const COCKPIT_AT: Record<AircraftId, [number, number, number]> = { light: [0, 0, 0], heavy: [0.2, 0.05, -3.4], fast: [0, 0, -0.9], stunt: [0, 0, -0.35], ufo: [0, 0, 0] };
 
 export function buildHelicopter(id: AircraftId = 'light'): HelicopterModel {
   const A = AIRCRAFT_TYPES[id].spec;
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
-  const { exterior, tailRotor, propeller } = EXTERIORS[id](A);
+  const { exterior, tailRotor, propeller, spinner, beam } = EXTERIORS[id](A);
   const { rotor, rotorDisc, rotorSweep, counterRotors } = buildRotor(A);
   const { cockpit, cyclic, collective, eye, glow } = id === 'fast' ? buildFastCockpit() : buildCockpit();
   cockpit.position.set(...COCKPIT_AT[id]);
@@ -326,5 +340,6 @@ export function buildHelicopter(id: AircraftId = 'light'): HelicopterModel {
     lights.panelGlow.geometry = glow.shape;
   }
   root.add(exterior, shadowProxy, cockpit, rotor, rotorDisc, rotorSweep, lights.group, lights.spot, lights.spot.target);
-  return { lights, root, exterior, shadowProxy, cockpit, rotor, rotorDisc, rotorSweep, counterRotors, tailRotor, propBlades: propeller?.blades, cyclic, collective, eye };
+  if (beam) root.add(beam);
+  return { lights, root, exterior, shadowProxy, cockpit, rotor, rotorDisc, rotorSweep, counterRotors, tailRotor, propBlades: propeller?.blades, spinner, beam, cyclic, collective, eye };
 }

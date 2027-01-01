@@ -67,6 +67,9 @@ export interface StartOverride {
   settle?: 'skids' | 'hover';
 }
 
+/** Parked at the airport (use with `altitudeFt: 0`): on the runway near its south end, facing up its length. */
+export const AIRPORT_START: StartOverride = { x: -180, z: -250, yaw: 0, settle: 'skids' };
+
 export const DEFAULT_CONFIG: FlightConfig = { altitudeFt: 1000, airspeedKt: 70, windKt: 8, windFromDeg: 0, failureDelay: 4 };
 /** Touchdown limits are multiplied by this in easy mode. */
 const EASY_LENIENCY = 2.5;

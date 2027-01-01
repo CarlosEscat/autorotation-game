@@ -192,5 +192,5 @@ describe('the BO 105 in Arcade', () => {
 it('is in the hangar with its own flight time', () => {
   expect(AIRCRAFT_TYPES.stunt).toMatchObject({ name: 'BO 105', facts: { Agility: 'Very high' } });
   const old = normalizePilot({ ...newPilot(), logbook: { ...emptyLogbook(), airSeconds: { light: 60, heavy: 30, fast: 5 } } });
-  expect(old.logbook.airSeconds).toEqual({ light: 60, heavy: 30, fast: 5, stunt: 0 });
+  expect(old.logbook.airSeconds).toEqual({ light: 60, heavy: 30, fast: 5, stunt: 0, ufo: 0 });
 });

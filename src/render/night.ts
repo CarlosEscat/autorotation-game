@@ -9,6 +9,8 @@ export const MOON_DIR = new THREE.Vector3(0.45, 0.42, -0.79).normalize();
 export const NIGHT = {
   horizon: 0x101a2c, // fog and background
   zenith: 0x03050b,
+  /** The colour of moonlit mist (the final mission). */
+  mist: 0x1d2836,
   hemiSky: 0x33456b,
   hemiGround: 0x0a0d12,
   hemi: 0.5,
@@ -25,6 +27,9 @@ export const NIGHT = {
 
 const SKY_R = 4000;
 
+/** How much of a far light the mist swallows per metre; shared by every glow. 0 on a clear night. */
+export const mistOnLights = { value: 0 };
+
 /** Night dome: dark gradient with a soft glow round the moon, a moon disc and stars. Three draws. */
 export function buildNightSky(moonDir: THREE.Vector3): THREE.Mesh {
   const geo = new THREE.SphereGeometry(SKY_R, 32, 16);
@@ -38,9 +43,10 @@ export function buildNightSky(moonDir: THREE.Vector3): THREE.Mesh {
     colors.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  const sky = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true }));
+  sky.renderOrder = -3; // behind the moon and stars, which are behind the clouds
 
-  const moon = new THREE.Mesh(new THREE.CircleGeometry(95, 24), new THREE.MeshBasicMaterial({ color: 0xf3f0e2, fog: false, depthWrite: false }));
+  const moon = new THREE.Mesh(new THREE.CircleGeometry(95, 24), new THREE.MeshBasicMaterial({ color: 0xf3f0e2, fog: false, depthWrite: false, transparent: true }));
   moon.position.copy(moonDir).multiplyScalar(SKY_R * 0.95);
   moon.lookAt(0, 0, 0);
 
@@ -58,6 +64,7 @@ export function buildNightSky(moonDir: THREE.Vector3): THREE.Mesh {
   const points = new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true }));
   points.frustumCulled = false;
 
+  moon.renderOrder = points.renderOrder = -2;
   sky.add(moon, points);
   return sky;
 }
@@ -94,10 +101,12 @@ function glowMaterial(vertexColors: boolean, size = 14, minPx = 8, maxPx = 30, n
   // three keys its program cache on the text of onBeforeCompile, which is the same for every size: name the limits.
   m.customProgramCacheKey = () => `glow:${minPx}:${maxPx}:${nearer}`;
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.mist = mistOnLights;
+    shader.fragmentShader = `uniform float mist;\nvarying float vAway;\n${shader.fragmentShader.replace('#include <fog_fragment>', 'gl_FragColor.a *= exp(-mist * vAway);')}`;
     // `nearer` draws the glow as if it were that many metres closer to the eye, so ground-level lamps are not cut
     // in half by the ground they stand on.
     if (nearer > 0) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\nmvPosition.xyz += normalize(-mvPosition.xyz) * ${nearer.toFixed(1)};\ngl_Position = projectionMatrix * mvPosition;`);
-    shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `gl_PointSize = clamp(gl_PointSize, ${minPx.toFixed(1)}, ${maxPx.toFixed(1)});\n#include <logdepthbuf_vertex>`);
+    shader.vertexShader = 'varying float vAway;\n' + shader.vertexShader.replace('#include <logdepthbuf_vertex>', `vAway = length(mvPosition.xyz);\ngl_PointSize = clamp(gl_PointSize, ${minPx.toFixed(1)}, ${maxPx.toFixed(1)});\n#include <logdepthbuf_vertex>`);
   };
   return m;
 }

@@ -75,7 +75,7 @@ export function installHeightFog() {
     #endif
     float fogFactor = max(haze, edge);
     vec3 farColour = fogColor * vec3(${f(FAR_TINT.r)}, ${f(FAR_TINT.g)}, ${f(FAR_TINT.b)});
-    vec3 hazeColour = mix(fogColor, farColour, ${f(FAR_TINT_AMOUNT)} * smoothstep(300.0, tintEnd, dist));
+    vec3 hazeColour = mix(fogColor, farColour, ${f(FAR_TINT_AMOUNT)} * smoothstep(min(300.0, tintEnd * 0.3), tintEnd, dist));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour, fogFactor);
   }
 #endif`;

@@ -18,6 +18,7 @@ export const PALETTE = {
   paintBlue: 0x27517d,
   paintNavy: 0x14234a,
   paintSilver: 0xb9bfc7,
+  paintHull: 0x9fb0b8,
   trim: 0x3a3a40,
   trimHeavy: 0x2c2d33,
   metal: 0x8a8d93,
@@ -51,7 +52,7 @@ export const PALETTE = {
 } as const;
 
 /** The colour each helicopter's body comes in. */
-export const BODY_COLOURS: Record<AircraftId, number> = { light: PALETTE.paintRed, heavy: PALETTE.paintRedHeavy, fast: PALETTE.paintBlue, stunt: PALETTE.paintNavy };
+export const BODY_COLOURS: Record<AircraftId, number> = { light: PALETTE.paintRed, heavy: PALETTE.paintRedHeavy, fast: PALETTE.paintBlue, stunt: PALETTE.paintNavy, ufo: PALETTE.paintHull };
 
 /** The colours a player can buy for a body. */
 export const PAINTS: Record<ColourId, number> = { white: 0xf1ece0, yellow: 0xe8b530, orange: 0xe0702a, green: 0x2f7a4d, purple: 0x6a3f8f, black: 0x1c1e22 };

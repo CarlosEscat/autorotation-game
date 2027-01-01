@@ -17,7 +17,7 @@ export interface Logbook {
 export const MIN_AIRBORNE_S = 10;
 const EPS = 1e-6;
 
-export const emptyLogbook = (): Logbook => ({ airSeconds: { light: 0, heavy: 0, fast: 0, stunt: 0 }, nightSeconds: 0, flights: 0, landings: 0, crashes: 0, firesOut: 0 });
+export const emptyLogbook = (): Logbook => ({ airSeconds: { light: 0, heavy: 0, fast: 0, stunt: 0, ufo: 0 }, nightSeconds: 0, flights: 0, landings: 0, crashes: 0, firesOut: 0 });
 
 export const totalSeconds = (b: Logbook) => AIRCRAFT_IDS.reduce((sum, id) => sum + b.airSeconds[id], 0);
 

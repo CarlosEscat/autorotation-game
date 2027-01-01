@@ -5,6 +5,7 @@ import { wrapAngle } from '../sim/vec';
 import { mulberry32 } from '../world/rng';
 import { LAKE } from '../world/world';
 import { Fire } from './fire';
+import { HoverHold } from './hover';
 import { FlightConfig, StartOverride } from './session';
 
 /** The rules of a Rescue run: everything that shapes how long and how tense it is. */
@@ -13,12 +14,14 @@ export const RESCUE = {
   /** Time won never takes the clock past this, so a good run stays tense. */
   maxSeconds: 90,
   /** Seats aboard each helicopter, and people waiting on the map at any time. */
-  seats: { light: 3, heavy: 5, fast: 4, stunt: 3 } as Record<AircraftId, number>,
+  seats: { light: 3, heavy: 5, fast: 4, stunt: 3, ufo: 4 } as Record<AircraftId, number>,
   waiting: 3,
   /** Hovering this long inside the ring, below this height (m) and speed (m/s), picks up or drops off. */
   holdSeconds: 1.5,
   ringRadius: 14,
   maxHeight: 9,
+  /** The UFO's tractor beam reaches further down than anyone can climb, m. */
+  beamHeight: 25,
   maxSpeed: 5,
   /** Points for delivering 0 to 5 people at once. */
   points: [0, 100, 250, 450, 700, 1000],
@@ -96,12 +99,24 @@ export type RescueEvent =
 
 /** Somewhere worth flying to. `bearing` is in radians, positive to the right of the nose. */
 export interface GuidePoint {
-  kind: 'person' | 'pad' | 'fire';
+  /** `ship` and `cell` belong to the final mission (visitor.ts). */
+  kind: 'person' | 'pad' | 'fire' | 'ship' | 'cell';
   x: number;
   z: number;
   distance: number;
   bearing: number;
 }
+
+export const guideTo = (kind: GuidePoint['kind'], p: { x: number; z: number }, s: HelicopterState): GuidePoint => ({
+  kind,
+  x: p.x,
+  z: p.z,
+  distance: Math.hypot(s.pos.x - p.x, s.pos.z - p.z),
+  bearing: -wrapAngle(Math.atan2(s.pos.x - p.x, s.pos.z - p.z) - s.yaw),
+});
+
+/** How high an aircraft may hover and still take someone aboard, m. */
+export const pickupHeight = (id: AircraftId) => (id === 'ufo' ? RESCUE.beamHeight : RESCUE.maxHeight);
 
 /** What happened in a run, for the high scores, coins and goals. */
 export interface RunReport {
@@ -123,7 +138,7 @@ const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
  * The flight a run is flown in: its helicopter on the arcade model, by day. A protected run, for players who
  * have not rescued anyone yet, steers clear of everything and cannot crash.
  */
-export const rescueConfig = (run: RescueRun, protectedRun: boolean): FlightConfig => ({
+export const rescueConfig = (run: Pick<RescueRun, 'aircraft' | 'start'>, protectedRun: boolean): FlightConfig => ({
   aircraft: run.aircraft,
   controls: 'arcade',
   guard: protectedRun ? 'full' : 'ground',
@@ -135,6 +150,8 @@ export const rescueConfig = (run: RescueRun, protectedRun: boolean): FlightConfi
   windKt: 0,
   windFromDeg: 0,
   start: run.start,
+  // The UFO only comes out after dark.
+  night: run.aircraft === 'ufo',
 });
 
 /** One Rescue run. Watches the helicopter each fixed step; it never moves it. */
@@ -154,6 +171,8 @@ export class RescueRun {
   aboard = 0;
   /** How many people fit in this helicopter. */
   readonly seats: number;
+  /** How high it may hover and still take people in or let them out, m above ground. */
+  readonly maxHeight: number;
   private fullLoads = 0;
   private bumps = 0;
   private tricks = 0;
@@ -172,8 +191,7 @@ export class RescueRun {
   /** Inside a ring, but too high or too fast for anyone to climb in or out. */
   blocked: 'high' | 'fast' | null = null;
   events: RescueEvent[] = [];
-  private held = 0;
-  private holdId = -1;
+  private hover = new HoverHold();
   private nextId = 0;
   private random: () => number;
   /** Fires draw their own numbers, so they never change who waits where. */
@@ -184,6 +202,7 @@ export class RescueRun {
     readonly aircraft: AircraftId = 'light',
   ) {
     this.seats = RESCUE.seats[aircraft];
+    this.maxHeight = pickupHeight(aircraft);
     this.random = mulberry32(seed);
     this.fireRandom = mulberry32(seed ^ 0xf19e);
     this.addPerson((p) => apart(p, HELIPAD) <= FIRST_REACH);
@@ -279,20 +298,10 @@ export class RescueRun {
     const inRing = (p: Point) => apart(s.pos, p) <= RESCUE.ringRadius;
     const person = this.aboard < this.seats ? this.waiting.find(inRing) : undefined;
     const pad = this.aboard > 0 && inRing(HELIPAD);
-    this.blocked = !person && !pad ? null : s.agl > RESCUE.maxHeight ? 'high' : s.groundSpeed > RESCUE.maxSpeed ? 'fast' : null;
-    if ((!person && !pad) || this.blocked) {
-      this.hold = null;
-      this.held = 0;
-      return;
-    }
-    const id = person ? person.id : -1;
-    if (!this.hold || id !== this.holdId) this.held = 0;
-    this.holdId = id;
-    this.held += dt;
-    this.hold = { kind: person ? 'person' : 'pad', progress: Math.min(1, this.held / RESCUE.holdSeconds) };
-    if (this.held < RESCUE.holdSeconds) return;
-    this.hold = null;
-    this.held = 0;
+    const done = this.hover.step(s, person ? person.id : pad ? -1 : null, this.maxHeight, dt);
+    this.blocked = this.hover.blocked;
+    this.hold = this.hover.progress === null ? null : { kind: person ? 'person' : 'pad', progress: this.hover.progress };
+    if (!done) return;
     if (person) this.pickUp(person);
     else this.dropOff();
   }
@@ -344,13 +353,7 @@ export class RescueRun {
 
   /** Where to go next, most important first. */
   guide(s: HelicopterState): GuidePoint[] {
-    const point = (kind: GuidePoint['kind'], p: Point): GuidePoint => ({
-      kind,
-      x: p.x,
-      z: p.z,
-      distance: apart(s.pos, p),
-      bearing: -wrapAngle(Math.atan2(s.pos.x - p.x, s.pos.z - p.z) - s.yaw),
-    });
+    const point = (kind: GuidePoint['kind'], p: Point) => guideTo(kind, p, s);
     const out: GuidePoint[] = [];
     if (this.aboard < this.seats) out.push(point('person', this.waiting.reduce((a, b) => (apart(s.pos, b) < apart(s.pos, a) ? b : a))));
     if (this.aboard > 0) out.push(point('pad', HELIPAD));
@@ -371,9 +374,12 @@ export function normalizeRescue(raw: { rescueBest?: unknown; rescuePromptsSeen?:
   };
 }
 
-/** Writes what a run has earned so far into the save. Safe to call at any moment, any number of times. */
-export function bankRescue(save: { rescueBest: number; rescuePromptsSeen: boolean; fireHintSeen: boolean }, run: { score: number; rescued: number; sectionsOut: number }) {
-  save.rescueBest = Math.max(save.rescueBest, run.score);
+/**
+ * Writes what a run has earned so far into the save. Safe to call at any moment, any number of times.
+ * The best score is for helicopters: the UFO has a board of its own.
+ */
+export function bankRescue(save: { rescueBest: number; rescuePromptsSeen: boolean; fireHintSeen: boolean }, run: { score: number; rescued: number; sectionsOut: number; aircraft: AircraftId }) {
+  if (run.aircraft !== 'ufo') save.rescueBest = Math.max(save.rescueBest, run.score);
   if (run.rescued > 0) save.rescuePromptsSeen = true;
   if (run.sectionsOut > 0) save.fireHintSeen = true;
 }

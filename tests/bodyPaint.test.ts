@@ -13,7 +13,7 @@ const colours = () => AIRCRAFT_IDS.map((id) => bodyMaterial(id).color.getHex());
 
 describe('body paint', () => {
   it('is a material of its own on each helicopter, and the model wears it', () => {
-    expect(new Set([...AIRCRAFT_IDS.map(bodyMaterial), HELI.red]).size).toBe(5);
+    expect(new Set([...AIRCRAFT_IDS.map(bodyMaterial), HELI.red]).size).toBe(AIRCRAFT_IDS.length + 1);
     for (const id of AIRCRAFT_IDS) {
       const worn = new Set<unknown>();
       EXTERIORS[id](AIRCRAFT_TYPES[id].spec).exterior.traverse((o) => o instanceof THREE.Mesh && worn.add(o.material));

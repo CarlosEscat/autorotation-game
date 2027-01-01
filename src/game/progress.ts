@@ -1,4 +1,4 @@
-import { AIRCRAFT_IDS, AircraftId } from '../sim/aircraft';
+import { AIRCRAFT_IDS, AIRCRAFT_TYPES, AircraftId, HELICOPTER_IDS, HelicopterId } from '../sim/aircraft';
 import { RESCUE, RunReport } from './rescue';
 
 /** What a player keeps between Rescue runs: coins, goals, helicopters and paint. No browser code. */
@@ -10,7 +10,9 @@ export type GoalId = 'rescueAll' | 'fullLoads' | 'score' | 'rescueRun' | 'cleanR
 
 /** Every price and reward. Tune the numbers here. */
 export const PROGRESS = {
-  prices: { light: 0, heavy: 1000, fast: 3500, stunt: 2000 } as Record<AircraftId, number>,
+  prices: { light: 0, heavy: 1000, fast: 3500, stunt: 2000 } as Record<HelicopterId, number>,
+  /** Opens the final mission. For sale once all four helicopters are owned. */
+  beaconPrice: 5000,
   colourPrice: 150,
   pointsPerCoin: 10,
   /** For each trick flown to its end, and how many of them a run pays for. */
@@ -23,6 +25,8 @@ export const PROGRESS = {
 export interface Progress {
   coins: number;
   owned: AircraftId[];
+  /** Has the beacon that opens the final mission. Owning the UFO means that mission is won. */
+  beacon: boolean;
   /** The one chosen for Play. */
   aircraft: AircraftId;
   /** Colours bought. */
@@ -91,6 +95,7 @@ const NO_RUN: RunReport = { score: 0, rescued: 0, fullLoads: 0, bumps: 0, tricks
 export const newProgress = (): Progress => ({
   coins: 0,
   owned: ['light'],
+  beacon: false,
   aircraft: 'light',
   colours: [],
   paint: {},
@@ -168,12 +173,31 @@ function spend(p: Progress, price: number): boolean {
   return true;
 }
 
-/** Buys a helicopter and chooses it for Play; returns whether that worked. */
+/** Buys a helicopter and chooses it for Play; returns whether that worked. The UFO is not for sale. */
 export function buyAircraft(p: Progress, id: AircraftId): boolean {
-  if (p.owned.includes(id) || !spend(p, PROGRESS.prices[id])) return false;
+  if (id === 'ufo' || p.owned.includes(id) || !spend(p, PROGRESS.prices[id])) return false;
   p.owned.push(id);
   p.aircraft = id;
   return true;
+}
+
+/** How far the player is with the secret fifth place of the hangar. */
+export type VisitorState = 'hidden' | 'forSale' | 'ready' | 'won';
+
+export const visitorState = (p: Progress): VisitorState =>
+  p.owned.includes('ufo') ? 'won' : p.beacon ? 'ready' : nextAircraft(p) ? 'hidden' : 'forSale';
+
+export function buyBeacon(p: Progress): boolean {
+  if (visitorState(p) !== 'forSale' || !spend(p, PROGRESS.beaconPrice)) return false;
+  p.beacon = true;
+  return true;
+}
+
+/** The final mission is won: the UFO is the player's, and chosen for Play. Safe to call again. */
+export function winUfo(p: Progress): void {
+  if (visitorState(p) !== 'ready') return;
+  p.owned.push('ufo');
+  p.aircraft = 'ufo';
 }
 
 export function buyColour(p: Progress, id: ColourId): boolean {
@@ -198,13 +222,20 @@ export function setPaint(p: Progress, id: AircraftId, c: ColourId | null): boole
 }
 
 /** The cheapest helicopter still to buy. */
-export const nextAircraft = (p: Progress): AircraftId | null =>
-  AIRCRAFT_IDS.filter((id) => !p.owned.includes(id)).sort((a, b) => PROGRESS.prices[a] - PROGRESS.prices[b])[0] ?? null;
+export const nextAircraft = (p: Progress): HelicopterId | null =>
+  HELICOPTER_IDS.filter((id) => !p.owned.includes(id)).sort((a, b) => PROGRESS.prices[a] - PROGRESS.prices[b])[0] ?? null;
 
-/** There is a helicopter or a colour the player could buy right now. */
-export function canAffordNew(p: Progress): boolean {
+/** What to save for next: the cheapest helicopter, then the beacon, which keeps its name to itself. */
+export function nextToBuy(p: Progress): { name: string; price: number } | null {
   const next = nextAircraft(p);
-  return (next !== null && p.coins >= PROGRESS.prices[next]) || (p.colours.length < COLOUR_IDS.length && p.coins >= PROGRESS.colourPrice);
+  if (next) return { name: AIRCRAFT_TYPES[next].name, price: PROGRESS.prices[next] };
+  return visitorState(p) === 'forSale' ? { name: '???', price: PROGRESS.beaconPrice } : null;
+}
+
+/** There is a helicopter, a beacon or a colour the player could buy right now. */
+export function canAffordNew(p: Progress): boolean {
+  const next = nextToBuy(p);
+  return (next !== null && p.coins >= next.price) || (p.colours.length < COLOUR_IDS.length && p.coins >= PROGRESS.colourPrice);
 }
 
 /** No count in a save goes past this. */
@@ -219,7 +250,8 @@ export function normalizeProgress(raw: unknown): Progress {
   const r = rec(raw), paint = rec(r.paint), steps = rec(r.steps), totals = rec(r.totals);
 
   p.coins = count(r.coins);
-  for (const id of new Set(list(r.owned))) if (id !== 'light' && AIRCRAFT_IDS.includes(id as AircraftId)) p.owned.push(id as AircraftId);
+  p.beacon = r.beacon === true;
+  for (const id of new Set(list(r.owned))) if (id !== 'light' && AIRCRAFT_IDS.includes(id as AircraftId) && (id !== 'ufo' || p.beacon)) p.owned.push(id as AircraftId);
   for (const id of new Set(list(r.colours))) if (COLOUR_IDS.includes(id as ColourId)) p.colours.push(id as ColourId);
   selectAircraft(p, r.aircraft as AircraftId);
   for (const id of AIRCRAFT_IDS) if (paint[id]) setPaint(p, id, paint[id] as ColourId);

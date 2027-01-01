@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FlightSession } from '../src/game/session';
 import { SIM_DT } from '../src/sim/flightModel';
 import { ControlInputs, neutralControls } from '../src/sim/state';
-import { AIRPORT_START, DEFAULT_SETTINGS, Settings, configFromSettings, flightSummary, normalizeSettings } from '../src/ui/screens';
+import { AIRPORT_START } from '../src/game/session';
+import { DEFAULT_SETTINGS, Settings, configFromSettings, flightSummary, normalizeSettings } from '../src/ui/screens';
 import { createWorld } from '../src/world/world';
 
 const world = createWorld();
